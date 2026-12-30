@@ -1,0 +1,352 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  password           String
+  fullName           String
+  role               String    @default("STUDENT") // STUDENT | FACULTY | HOD | ADMIN
+  rollNumber         String?   @unique
+  employeeId         String?
+  studentId          String?   @unique
+  organization       String    @default("Bonam Venkatachalam Engineering College")
+  college            String    @default("BVCEC")
+  department         String?   @default("Computer Science & Engineering")
+  batchYear          String?
+  sectionId          String?
+  phone              String?
+  totalPoints        Int       @default(0)
+  currentStreak      Int       @default(0)
+  lastActiveDate     DateTime?
+  badges             String?
+  workspaceData      String?
+  emailVerified      DateTime?
+  accountStatus      String    @default("ACTIVE") // ACTIVE | INACTIVE
+  mustChangePassword Boolean   @default(false)
+  sessionVersion     Int       @default(1)
+  createdAt          DateTime  @default(now())
+
+  section      Section?             @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  submissions  Submission[]
+  allocations  FacultyAllocation[]  @relation("FacultyAllocations")
+  createdTasks Task[]               @relation("CreatedTasks")
+  createdExams Exam[]               @relation("CreatedExams")
+  examSessions ExamSession[]
+  observations DigitalObservation[]
+  evaluations  DigitalObservation[] @relation("FacultyEvaluations")
+  auditLogs    AuditLog[]
+
+  @@index([employeeId])
+  @@index([role])
+}
+
+model Department {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  college   String    @default("Bonam Venkatachalam Engineering College, Odalaravu")
+  createdAt DateTime  @default(now())
+
+  sections Section[]
+  subjects Subject[]
+}
+
+model Section {
+  id           String   @id @default(cuid())
+  name         String
+  departmentId String?
+  academicYear String   @default("2025-2026")
+  yearOfStudy  String   @default("II")
+  semester     String   @default("IV Semester (2-2)")
+  capacity     Int      @default(60)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  department   Department?          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  labs         Lab[]
+  students     User[]
+  allocations  FacultyAllocation[]
+  tasks        Task[]
+  exams        Exam[]
+  observations DigitalObservation[]
+
+  @@unique([name, academicYear, semester])
+}
+
+model Lab {
+  id        String   @id @default(cuid())
+  name      String
+  code      String?
+  sectionId String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  section     Section             @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  allocations FacultyAllocation[]
+
+  @@unique([sectionId, name])
+  @@index([sectionId])
+}
+
+model Subject {
+  id           String   @id @default(cuid())
+  code         String   @unique
+  name         String
+  departmentId String?
+  createdAt    DateTime @default(now())
+
+  department   Department?          @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  allocations  FacultyAllocation[]
+  tasks        Task[]
+  exams        Exam[]
+  observations DigitalObservation[]
+}
+
+model FacultyAllocation {
+  id           String   @id @default(cuid())
+  facultyId    String
+  subjectId    String
+  sectionId    String
+  labId        String?
+  academicYear String   @default("2025-2026")
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  faculty User    @relation("FacultyAllocations", fields: [facultyId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  section Section @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  lab     Lab?    @relation(fields: [labId], references: [id], onDelete: SetNull)
+
+  @@unique([facultyId, subjectId, sectionId, academicYear])
+}
+
+model Task {
+  id               String   @id @default(cuid())
+  title            String
+  experimentNumber String
+  description      String
+  aim              String?
+  instructions     String?
+  language         String   @default("java")
+  starterCode      String?
+  maxMarks         Int      @default(20)
+  openTime         DateTime
+  closeTime        DateTime
+  isPublished      Boolean  @default(true)
+  testCases        String?
+  expectedOutput   String?
+  createdAt        DateTime @default(now())
+
+  facultyId String
+  subjectId String
+  sectionId String
+
+  faculty      User                 @relation("CreatedTasks", fields: [facultyId], references: [id], onDelete: Cascade)
+  subject      Subject              @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  section      Section              @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  observations DigitalObservation[]
+
+  @@index([sectionId])
+  @@index([facultyId])
+  @@index([subjectId])
+}
+
+model DigitalObservation {
+  id                     String    @id @default(cuid())
+  taskId                 String
+  studentId              String
+  facultyId              String?
+  sectionId              String?
+  subjectId              String?
+
+  experimentNumber       String
+  experimentName         String
+  date                   String
+  aim                    String
+  algorithm              String
+  programCode            String
+  executionOutput        String
+  result                 String
+  studentRemarks         String?
+
+  executedCodeSnapshot   String?
+  executedOutputSnapshot String?
+  executedLanguage       String?
+  executionStatus        String?   @default("SUCCESS")
+  hasManualModifications Boolean   @default(false)
+
+  aiRecommendedMarks     Float?
+  aiEvaluationReport     String?
+
+  facultyFinalMarks      Float?
+  facultyRemarks         String?
+  facultyAction          String?
+
+  status                 String    @default("NOT_STARTED")
+  marksAwarded           Int?
+  feedback               String?
+  evaluatedAt            DateTime?
+  submittedAt            DateTime  @default(now())
+  isLate                 Boolean   @default(false)
+  executionSuccessful    Boolean   @default(true)
+
+  task    Task                 @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  student User                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  faculty User?                @relation("FacultyEvaluations", fields: [facultyId], references: [id], onDelete: SetNull)
+  section Section?             @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  subject Subject?             @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  history ObservationHistory[]
+
+  @@unique([taskId, studentId])
+  @@index([studentId])
+  @@index([taskId])
+  @@index([status])
+}
+
+model ObservationHistory {
+  id                     String   @id @default(cuid())
+  observationId          String
+  version                Int      @default(1)
+  action                 String
+  submittedAt            DateTime @default(now())
+  aim                    String?
+  algorithm              String?
+  programCode            String?
+  executionOutput        String?
+  result                 String?
+  studentRemarks         String?
+  executedCodeSnapshot   String?
+  executedOutputSnapshot String?
+  hasManualModifications Boolean  @default(false)
+  aiRecommendedMarks     Float?
+  aiEvaluationReport     String?
+  facultyFinalMarks      Float?
+  facultyRemarks         String?
+  status                 String
+
+  observation DigitalObservation @relation(fields: [observationId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  role      String?
+  action    String
+  details   String?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+}
+
+model VerificationCode {
+  id        String   @id @default(cuid())
+  email     String
+  code      String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
+model Problem {
+  id          String       @id @default(cuid())
+  title       String
+  difficulty  String
+  description String
+  points      Int          @default(10)
+  testCases   String?
+  createdAt   DateTime     @default(now())
+
+  submissions  Submission[]
+  testCaseList TestCase[]
+}
+
+model TestCase {
+  id             String   @id @default(cuid())
+  problemId      String
+  input          String
+  expectedOutput String
+  isHidden       Boolean  @default(false)
+  points         Int      @default(5)
+  order          Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@index([problemId])
+}
+
+model Submission {
+  id              String   @id @default(cuid())
+  userId          String
+  problemId       String
+  language        String
+  code            String
+  status          String
+  executionTimeMs Int?
+  passedTestCases Int?     @default(0)
+  totalTestCases  Int?     @default(0)
+  createdAt       DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([problemId])
+  @@index([createdAt])
+}
+
+model Exam {
+  id              String   @id @default(cuid())
+  title           String
+  description     String?
+  durationMinutes Int      @default(60)
+  startTime       DateTime
+  endTime         DateTime
+  maxTabSwitches  Int      @default(3)
+  isPublished     Boolean  @default(true)
+  problemIds      String
+  subjectId       String
+  sectionId       String
+  facultyId       String
+  createdAt       DateTime @default(now())
+
+  subject  Subject       @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  section  Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  faculty  User          @relation("CreatedExams", fields: [facultyId], references: [id], onDelete: Cascade)
+  sessions ExamSession[]
+
+  @@index([sectionId])
+  @@index([subjectId])
+  @@index([facultyId])
+}
+
+model ExamSession {
+  id                  String    @id @default(cuid())
+  examId              String
+  studentId           String
+  status              String    @default("IN_PROGRESS")
+  tabSwitchCount      Int       @default(0)
+  fullscreenExitCount Int       @default(0)
+  violationLogs       String?
+  startedAt           DateTime  @default(now())
+  submittedAt         DateTime?
+  score               Int       @default(0)
+
+  exam    Exam @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, studentId])
+  @@index([examId])
+  @@index([studentId])
+}

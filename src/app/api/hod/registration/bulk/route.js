@@ -56,7 +56,8 @@ async function resolveDepartment(tx, input) {
 
 async function resolveOrCreateSubject(tx, name, departmentId) {
   const cleanName = String(name || '').trim();
-  let sub = await tx.subject.findFirst({ where: { name: { equals: cleanName, mode: 'insensitive' } } });
+  const allSubjects = await tx.subject.findMany();
+  let sub = allSubjects.find(s => s.name.toLowerCase() === cleanName.toLowerCase()) || null;
   if (!sub) {
     const slug = cleanName.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'SUB';
     const taken = await tx.subject.findUnique({ where: { code: slug } });
@@ -66,6 +67,16 @@ async function resolveOrCreateSubject(tx, name, departmentId) {
     });
   }
   return sub;
+}
+
+function generateTenDigitTempPin() {
+  let out = '';
+  for (let i = 0; i < 10; i++) out += crypto.randomInt(0, 10).toString();
+  return out;
+}
+
+function normalizeSectionKey(val) {
+  return String(val || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
 async function handleClassBulk(rows) {
@@ -273,11 +284,38 @@ async function handleFacultyBulk(rows) {
   return results;
 }
 
-async function handleStudentBulk(rows, rowOffset = 0) {
+function parseSectionDescriptor(rawSec, deptInput, studyYearInput, yearInput, semInput) {
+  const clean = String(rawSec || '').trim();
+  const dashMatch = clean.match(/^(I|II|III|IV|[1-4])\s*[-_ ]\s*([A-Z&]+)\s*[-_ ]\s*([A-Z0-9]+)$/i);
+  const yearToken = dashMatch ? dashMatch[1] : (studyYearInput || '');
+  const branchToken = dashMatch ? dashMatch[2] : (deptInput || 'CSE');
+  const secLetter = formatSectionLetter(dashMatch ? dashMatch[3] : clean);
+  const yearOfStudy = formatAcademicYearRoman(yearToken || 'I');
+  const deptCode = formatBranchCode(branchToken || 'CSE');
+  const name = dashMatch
+    ? generateDynamicSectionName(yearOfStudy, deptCode, secLetter)
+    : generateDynamicSectionName(yearOfStudy, deptCode, secLetter);
+
+  const defaultSemByYear = {
+    I: 'I Semester (1-1)',
+    II: 'IV Semester (2-2)',
+    III: 'VI Semester (3-2)',
+    IV: 'VIII Semester (4-2)',
+  };
+  const academicYear = (yearInput && /^\d{4}-\d{4}$/.test(String(yearInput).trim()))
+    ? String(yearInput).trim()
+    : '2026-2027';
+  const semester = String(semInput || '').trim() || defaultSemByYear[yearOfStudy] || 'I Semester (1-1)';
+
+  return { name, deptCode, yearOfStudy, academicYear, semester };
+}
+
+async function handleStudentBulk(rows, rowOffset = 0, options = {}) {
+  const { defaultSectionId = '', defaultPassword = '' } = options || {};
+
   // 1. Pre-fetch active sections & existing user emails/rolls in 2 fast batch queries
   const [activeSections, existingUsers] = await Promise.all([
     db.section.findMany({
-      where: { isActive: true },
       include: { department: true },
     }),
     db.user.findMany({
@@ -292,12 +330,84 @@ async function handleStudentBulk(rows, rowOffset = 0) {
     if (u.studentId) existingRolls.add(u.studentId.toUpperCase());
   }
 
-  const findSection = (sectionInput, semInput) => {
-    const target = sectionInput.trim().toUpperCase();
-    const semTarget = (semInput || '').trim().toLowerCase();
-    return activeSections.find(s =>
+  const defaultSection = defaultSectionId
+    ? activeSections.find(s => s.id === defaultSectionId) || null
+    : (activeSections.length === 1 ? activeSections[0] : null);
+
+  const findOrCreateSection = async (sectionInput, semInput, deptInput, studyYearInput, yearInput) => {
+    const rawSec = String(sectionInput || '').trim();
+    if (!rawSec) return { section: defaultSection, autoCreated: false };
+
+    const target = rawSec.toUpperCase();
+    const normTarget = normalizeSectionKey(rawSec);
+    const semTarget = String(semInput || '').trim().toLowerCase();
+
+    // 1. Exact name + optional semester
+    let match = activeSections.find(s =>
       s.name.toUpperCase() === target && (!semTarget || s.semester.toLowerCase() === semTarget)
-    ) || activeSections.find(s => s.name.toUpperCase() === target) || null;
+    );
+    if (match) return { section: match, autoCreated: false };
+
+    // 2. Normalized name (handles "II CSE A", "ii-cse-a", "IICSEA")
+    match = activeSections.find(s =>
+      normalizeSectionKey(s.name) === normTarget && (!semTarget || s.semester.toLowerCase() === semTarget)
+    ) || activeSections.find(s => normalizeSectionKey(s.name) === normTarget);
+    if (match) return { section: match, autoCreated: false };
+
+    // 3. Single letter section (e.g. "A") combined with dept/year
+    if (/^[A-Z]$/i.test(rawSec)) {
+      const deptCode = deptInput ? formatBranchCode(deptInput) : '';
+      const roman = studyYearInput ? formatAcademicYearRoman(studyYearInput) : '';
+      const built = roman && deptCode ? generateDynamicSectionName(roman, deptCode, rawSec.toUpperCase()) : '';
+      if (built) {
+        match = activeSections.find(s => normalizeSectionKey(s.name) === normalizeSectionKey(built));
+        if (match) return { section: match, autoCreated: false };
+      }
+      match = activeSections.find(s => s.name.toUpperCase().endsWith(`-${target}`));
+      if (match) return { section: match, autoCreated: false };
+    }
+
+    // 4. If user explicitly picked a Default Section override, honor it
+    if (defaultSectionId && defaultSection) {
+      return { section: defaultSection, autoCreated: false };
+    }
+
+    // 5. Auto-create missing section (e.g. "I-CSE-B") cleanly and cache it for the rest of the batch!
+    const desc = parseSectionDescriptor(rawSec, deptInput, studyYearInput, yearInput, semInput);
+    const created = await db.$transaction(async (tx) => {
+      const existing = await tx.section.findFirst({
+        where: { name: desc.name, academicYear: desc.academicYear, semester: desc.semester },
+        include: { department: true },
+      });
+      if (existing) {
+        if (!existing.isActive) {
+          return tx.section.update({
+            where: { id: existing.id },
+            data: { isActive: true },
+            include: { department: true },
+          });
+        }
+        return existing;
+      }
+      const dept = await resolveDepartment(tx, desc.deptCode);
+      return tx.section.create({
+        data: {
+          name: desc.name,
+          departmentId: dept.id,
+          academicYear: desc.academicYear,
+          yearOfStudy: desc.yearOfStudy,
+          semester: desc.semester,
+          capacity: 60,
+          isActive: true,
+        },
+        include: { department: true },
+      });
+    }, { maxWait: 10000, timeout: 30000 });
+
+    if (created && !activeSections.some(s => s.id === created.id)) {
+      activeSections.push(created);
+    }
+    return { section: created, autoCreated: true };
   };
 
   // 2. Validate every row in memory first (zero extra DB round-trips per row!)
@@ -305,35 +415,61 @@ async function handleStudentBulk(rows, rowOffset = 0) {
   const toInsert = [];
   const batchEmails = new Set();
   const batchRolls = new Set();
+  const cleanDefaultPwd = String(defaultPassword || '').trim();
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const rowNum = rowOffset + i + 2;
-    const roll = getField(row, ['Register Number', 'Student ID', 'Roll Number', 'RegisterNumber', 'StudentID']).toUpperCase();
-    const fullName = getField(row, ['Student Full Name', 'Full Name', 'Student Name', 'Name']);
-    const password = getField(row, ['Password', 'Initial Password', 'PIN']);
-    const emailInput = getField(row, ['Email', 'College Email']);
-    const deptInput = getField(row, ['Department', 'Dept', 'Branch']);
-    const yearInput = getField(row, ['Academic Year', 'Year', 'Year of Study']);
+    const roll = getField(row, [
+      'Register Number', 'Reg No', 'Reg. No', 'RegNo', 'Redg No',
+      'Roll Number', 'Roll No', 'RollNo', 'Roll',
+      'Student ID', 'StudentID', 'Hall Ticket', 'HallTicket', 'HT No', 'HTNo', 'PIN No',
+    ]).replace(/\s+/g, '').toUpperCase();
+    const fullName = getField(row, [
+      'Student Full Name', 'Full Name', 'Student Name',
+      'Name of the Student', 'Name', 'Candidate Name', 'Student',
+    ]).replace(/\s+/g, ' ');
+    const rowPassword = getField(row, [
+      'Password', 'Initial Password', 'Login Password', 'Default Password', 'Pass', 'Pwd', 'PIN',
+    ]);
+    const emailInput = getField(row, ['Email', 'College Email', 'Official Email', 'Mail', 'Email ID']);
+    const deptInput = getField(row, ['Department', 'Dept', 'Branch', 'Program']);
+    const yearInput = getField(row, ['Academic Year', 'AcademicYear', 'Batch', 'Batch Year', 'Year Range']);
+    const studyYearInput = getField(row, ['Year of Study', 'YearOfStudy', 'Studying Year', 'Year']);
     const semInput = getField(row, ['Semester', 'Sem']);
-    const sectionInput = getField(row, ['Section', 'Section Name', 'Class']);
+    const sectionInput = getField(row, ['Section', 'Section Name', 'SectionName', 'Sec', 'Class']);
 
+    if (!roll && !fullName) {
+      // Silently skip blank/footer rows
+      continue;
+    }
     if (!roll || !fullName) {
       results.push({ row: rowNum, key: roll || `Row ${rowNum}`, ok: false, status: 'INVALID', message: 'Register Number and Student Full Name are required.' });
       continue;
     }
-    if (!isTenDigitPin(password)) {
-      results.push({ row: rowNum, key: roll, ok: false, status: 'INVALID', message: 'Password must be exactly 10 numeric digits.' });
-      continue;
-    }
-    if (!sectionInput) {
-      results.push({ row: rowNum, key: roll, ok: false, status: 'INVALID', message: 'Section is required.' });
+    if (!/^[A-Z0-9._-]{5,20}$/.test(roll)) {
+      results.push({ row: rowNum, key: roll, ok: false, status: 'INVALID', message: `Invalid register number "${roll}".` });
       continue;
     }
 
-    const secMatch = findSection(sectionInput, semInput);
+    const effectivePassword = rowPassword || cleanDefaultPwd || generateTenDigitTempPin();
+    const passwordAutoGenerated = !rowPassword && !cleanDefaultPwd;
+    if (effectivePassword.length < 6) {
+      results.push({ row: rowNum, key: roll, ok: false, status: 'INVALID', message: 'Password must be at least 6 characters (or leave blank to auto-generate).' });
+      continue;
+    }
+
+    const { section: secMatch, autoCreated } = await findOrCreateSection(sectionInput, semInput, deptInput, studyYearInput, yearInput);
     if (!secMatch) {
-      results.push({ row: rowNum, key: roll, ok: false, status: 'INVALID', message: `Active section "${sectionInput}" not found. Register the class first.` });
+      results.push({
+        row: rowNum,
+        key: roll,
+        ok: false,
+        status: 'INVALID',
+        message: sectionInput
+          ? `Active section "${sectionInput}" could not be resolved. Select a Default Section or register the class first.`
+          : 'No section specified. Select a Default Section above before importing.',
+      });
       continue;
     }
 
@@ -361,7 +497,8 @@ async function handleStudentBulk(rows, rowOffset = 0) {
       roll,
       fullName,
       email,
-      password,
+      password: effectivePassword,
+      passwordAutoGenerated,
       sectionId: secMatch.id,
       sectionName: secMatch.name,
       department: `${deptCode} Department`,
@@ -369,7 +506,7 @@ async function handleStudentBulk(rows, rowOffset = 0) {
     });
   }
 
-  // 3. Hash passwords asynchronously in small parallel chunks & bulk insert
+  // 3. Hash passwords asynchronously in small parallel chunks & bulk insert (SQLite-safe: no skipDuplicates)
   const HASH_CHUNK = 10;
   for (let start = 0; start < toInsert.length; start += HASH_CHUNK) {
     const chunk = toInsert.slice(start, start + HASH_CHUNK);
@@ -395,6 +532,7 @@ async function handleStudentBulk(rows, rowOffset = 0) {
             mustChangePassword: true,
             passwordStatus: 'INITIAL_PENDING',
             accountStatus: 'ACTIVE',
+            tempPasswordAssigned: item.passwordAutoGenerated,
             createdAt: new Date().toISOString(),
           }),
         },
@@ -404,25 +542,32 @@ async function handleStudentBulk(rows, rowOffset = 0) {
     try {
       await db.user.createMany({
         data: prepared.map(p => p.data),
-        skipDuplicates: true,
       });
       for (const p of prepared) {
         results.push({
           row: p.item.rowNum,
           key: p.item.roll,
+          name: p.item.fullName,
+          email: p.item.email,
+          section: p.item.sectionName,
+          password: p.item.password,
           ok: true,
           status: 'OK',
           message: `Registered ${p.item.fullName} into ${p.item.sectionName}.`,
         });
       }
-    } catch (batchErr) {
-      // Fallback per-row within this small chunk to report exact failing row(s)
+    } catch {
+      // Fallback per-row within this small chunk to isolate exact failing row(s)
       for (const p of prepared) {
         try {
           await db.user.create({ data: p.data });
           results.push({
             row: p.item.rowNum,
             key: p.item.roll,
+            name: p.item.fullName,
+            email: p.item.email,
+            section: p.item.sectionName,
+            password: p.item.password,
             ok: true,
             status: 'OK',
             message: `Registered ${p.item.fullName} into ${p.item.sectionName}.`,
@@ -431,6 +576,7 @@ async function handleStudentBulk(rows, rowOffset = 0) {
           results.push({
             row: p.item.rowNum,
             key: p.item.roll,
+            name: p.item.fullName,
             ok: false,
             status: rowErr.code === 'P2002' ? 'DUPLICATE' : 'FAILED',
             message: rowErr.code === 'P2002'
@@ -452,7 +598,7 @@ export async function POST(req) {
       return NextResponse.json({ success: false, error: 'Invalid JSON request body.' }, { status: 400 });
     }
 
-    const { type, rows, rowOffset = 0 } = body;
+    const { type, rows, rowOffset = 0, defaultSectionId = '', defaultPassword = '' } = body;
 
     if (!Array.isArray(rows) || rows.length === 0) {
       return NextResponse.json({ success: false, error: 'No rows found in uploaded file.' }, { status: 400 });
@@ -468,7 +614,7 @@ export async function POST(req) {
     } else if (type === 'faculty') {
       results = await handleFacultyBulk(rows);
     } else if (type === 'student') {
-      results = await handleStudentBulk(rows, Number(rowOffset) || 0);
+      results = await handleStudentBulk(rows, Number(rowOffset) || 0, { defaultSectionId, defaultPassword });
     } else {
       return NextResponse.json({ success: false, error: 'Invalid bulk upload type.' }, { status: 400 });
     }

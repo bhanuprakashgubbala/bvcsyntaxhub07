@@ -19,8 +19,18 @@ import {
   Phone,
   ChevronRight,
   Check,
-  RefreshCw
+  RefreshCw,
+  Terminal,
+  Cpu,
+  FileCheck2,
+  Zap,
+  Search,
+  User,
+  Swords,
+  BookOpen,
+  BoxSelect
 } from "lucide-react";
+import AtlasLogo from "@/components/atlas/AtlasLogo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -32,6 +42,7 @@ export default function LoginPage() {
   const [loginIdentifier, setLoginIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -99,6 +110,18 @@ export default function LoginPage() {
         }
       }
     } catch (e) {}
+  }, []);
+
+  // Alt+1/2/3 keyboard role shortcuts for ultra-fast login
+  useEffect(() => {
+    const onShortcut = (e) => {
+      if (!e.altKey) return;
+      if (e.key === "1") { e.preventDefault(); handleRoleSelect("STUDENT", false); }
+      if (e.key === "2") { e.preventDefault(); handleRoleSelect("FACULTY", false); }
+      if (e.key === "3") { e.preventDefault(); handleRoleSelect("HOD", false); }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
   }, []);
 
   const formCardRef = useRef(null);
@@ -451,887 +474,467 @@ export default function LoginPage() {
     }
   };
 
+  const ROLE_CONFIG = {
+    STUDENT: {
+      index: 0,
+      label: "Student",
+      keyHint: "Alt+1",
+      heading: "Student Sign In",
+      sub: "Enter your register number or @bvcgroup.in email to access labs, Code Space, and CodeArena.",
+      idLabel: "Register Number / Email",
+      idPlaceholder: "e.g. 25221A0501",
+      cta: "Enter Student Portal",
+      image: "/showcase/campus.jpg",
+      badge: "UG Academic Access",
+      headline: "One quiet workspace for every lab, compiler, and record.",
+      detail: "Bonam Venkatachalam Engineering College (Autonomous) — Odalarevu",
+      icon: GraduationCap,
+    },
+    FACULTY: {
+      index: 1,
+      label: "Faculty",
+      keyHint: "Alt+2",
+      heading: "Faculty Sign In",
+      sub: "Sign in with your registered mobile number or faculty email to manage tasks and observations.",
+      idLabel: "Phone Number / Faculty Email",
+      idPlaceholder: "e.g. faculty.java@bvcgroup.in",
+      cta: "Enter Faculty Desk",
+      image: "/showcase/labs.jpg",
+      badge: "Faculty Evaluation Desk",
+      headline: "Review code snapshots, AI insights, and rubrics in seconds.",
+      detail: "Department of Computer Science & Engineering — Lab Supervision",
+      icon: Users,
+    },
+    HOD: {
+      index: 2,
+      label: "HOD",
+      keyHint: "Alt+3",
+      heading: "HOD Sign In",
+      sub: "Access departmental governance, allocations, bulk registrations, and platform customization.",
+      idLabel: "HOD Institutional Email",
+      idPlaceholder: "e.g. hod.cse@bvcgroup.in",
+      cta: "Enter HOD Console",
+      image: "/showcase/codespace.jpg",
+      badge: "Department Governance",
+      headline: "Full clarity across sections, faculty loads, and submissions.",
+      detail: "Administrative Head Console — CSE Curriculum & Analytics",
+      icon: ShieldCheck,
+    },
+  };
+
+  const currentRole = ROLE_CONFIG[activeRole] || ROLE_CONFIG.STUDENT;
+  const ActiveRoleIcon = currentRole.icon;
+
   return (
-    <div className="min-h-screen bg-[#07080B] text-zinc-100 flex flex-col justify-between selection:bg-violet-500/30 font-sans">
-      
-      {/* Official College Institutional Header */}
-      <header className="border-b border-white/[0.08] bg-[#0c0d13]/90 backdrop-blur-xl px-4 sm:px-8 py-3.5 sticky top-0 z-40 shadow-[0_4px_24px_rgba(0,0,0,0.6)]">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-          <div className="flex items-center gap-3.5">
-            {/* Official College Logo Image */}
-            <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 p-1 flex items-center justify-center shrink-0 shadow-inner">
-              <img 
-                src="/bvc-logo.png" 
-                alt="Bonam Venkata Chalamayya Engineering College" 
-                className="w-full h-full object-contain drop-shadow"
-              />
+    <div className="min-h-screen w-full bg-[#0B1014] text-white font-sans grid grid-cols-1 lg:grid-cols-12 relative overflow-hidden">
+      {/* ================================================================ */}
+      {/* LEFT 7 COLS: CALM ATMOSPHERIC VISUAL ANCHOR (NO CAROUSEL!)       */}
+      {/* ================================================================ */}
+      <div className="hidden lg:flex lg:col-span-7 relative flex-col justify-between p-10 xl:p-14 overflow-hidden">
+        {/* Role-reactive architectural backdrop with soft crossfade */}
+        {Object.entries(ROLE_CONFIG).map(([key, cfg]) => (
+          <img
+            key={key}
+            src={cfg.image}
+            alt={cfg.badge}
+            className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-700 ease-out ${
+              activeRole === key ? "opacity-100 scale-100" : "opacity-0 scale-105"
+            }`}
+          />
+        ))}
+
+        {/* Clean dark atmospheric vignette */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(8,13,17,0.62) 0%, rgba(8,13,17,0.28) 42%, rgba(8,13,17,0.88) 100%)",
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(8,13,17,0.45) 0%, transparent 60%, rgba(11,16,20,0.92) 100%)",
+          }}
+        />
+
+        {/* Top Bar: Brand Crest + Live Status */}
+        <div className="relative z-10 flex items-center justify-between">
+          <AtlasLogo size="md" showSub label="BVC SYNTAX HUB" subLabel="Autonomous • Odalarevu" />
+          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/35 border border-white/18 backdrop-blur-md text-[11px] font-mono text-white/85">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#D4EE37] shadow-[0_0_8px_#D4EE37]" />
+            Gateway Online
+          </span>
+        </div>
+
+        {/* Bottom Statement (Changes smoothly per selected role) */}
+        <div className="relative z-10 max-w-xl space-y-5">
+          <div key={activeRole} className="atlas-fade-in space-y-3">
+            <div className="inline-flex items-center gap-2.5">
+              <span className="h-[2px] w-7 bg-[#D4EE37] rounded-full" />
+              <span className="text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-[#D4EE37]">
+                {currentRole.badge}
+              </span>
             </div>
-            <div>
-              <h1 className="text-sm sm:text-base font-extrabold text-white tracking-wide uppercase">
-                Bonam Venkata Chalamayya Engineering College
-              </h1>
-              <p className="text-[11px] font-semibold text-violet-400 tracking-wider uppercase flex items-center justify-center sm:justify-start gap-1.5">
-                <span>(Autonomous) • Odalarevu</span>
-                <span className="text-zinc-600">•</span>
-                <span className="text-zinc-400 font-normal">Affiliated to JNTUK • Accredited NAAC 'A'</span>
-              </p>
-            </div>
+            <h2 className="text-4xl xl:text-[46px] font-bold text-white leading-[1.1] tracking-[-0.025em] drop-shadow-lg">
+              {currentRole.headline}
+            </h2>
+            <p className="text-sm text-white/75 leading-relaxed">
+              {currentRole.detail}
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="px-3 py-1 rounded-full text-[11px] font-mono font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 flex items-center gap-1.5 shadow-[0_0_12px_rgba(16,185,129,0.15)]">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-              Institutional Gateway Active
+          {/* Minimal horizontal trust strip */}
+          <div className="pt-5 border-t border-white/16 flex flex-wrap items-center gap-6 text-[11px] font-mono text-white/70">
+            <span className="flex items-center gap-2">
+              <Terminal className="w-3.5 h-3.5 text-[#D4EE37]" /> 6 Compiler Servers
+            </span>
+            <span className="flex items-center gap-2">
+              <Cpu className="w-3.5 h-3.5 text-[#22A055]" /> AI Socratic Tutor
+            </span>
+            <span className="flex items-center gap-2">
+              <FileCheck2 className="w-3.5 h-3.5 text-[#D4EE37]" /> Verified Lab Books
             </span>
           </div>
         </div>
-      </header>
+      </div>
 
-      {/* Main Authentication Section */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 flex flex-col items-center justify-center">
-        
-        {/* Hero Title with College Crest */}
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-2xl bg-gradient-to-b from-white/[0.08] to-white/[0.02] border border-white/10 p-2 mb-4 shadow-[0_0_30px_rgba(139,92,246,0.15)]">
-            <img 
-              src="/bvc-logo.png" 
-              alt="BVCEC Official Crest" 
-              className="w-full h-full object-contain"
+      {/* ================================================================ */}
+      {/* RIGHT 5 COLS: ULTRA-EFFICIENT INSTANT AUTH DOCK (NO MODAL!)      */}
+      {/* ================================================================ */}
+      <div className="lg:col-span-5 relative flex flex-col justify-between min-h-screen bg-[#0B1014] border-l border-white/10">
+        {/* Mobile-only subtle backdrop */}
+        <div className="lg:hidden absolute inset-0 z-0 pointer-events-none">
+          <img src={currentRole.image} alt="" className="w-full h-full object-cover opacity-20 blur-sm" />
+          <div className="absolute inset-0 bg-[#0B1014]/82" />
+        </div>
+
+        {/* Luminous top hairline */}
+        <div className="relative z-10 h-[3px] w-full bg-gradient-to-r from-[#D4EE37] via-[#22A055] to-transparent" />
+
+        {/* Mobile Brand Header */}
+        <div className="relative z-10 flex items-center justify-between px-6 pt-5 lg:justify-end">
+          <div className="lg:hidden">
+            <AtlasLogo size="sm" label="BVC SYNTAX HUB" />
+          </div>
+          <Link
+            href="/admin/login"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/6 hover:bg-white/12 border border-white/14 text-[11px] font-mono text-white/75 hover:text-[#D4EE37] transition-colors"
+          >
+            <Lock className="w-3 h-3" />
+            <span>Admin Console</span>
+          </Link>
+        </div>
+
+        {/* Main Instant Login Form */}
+        <main ref={formCardRef} className="relative z-10 flex-1 flex flex-col justify-center px-6 sm:px-10 xl:px-14 py-8 max-w-lg w-full mx-auto">
+          {/* Heading */}
+          <div className="mb-6">
+            <div className="flex items-center gap-2.5 mb-2">
+              <div className="w-9 h-9 rounded-xl bg-[#22A055]/20 border border-[#D4EE37]/30 flex items-center justify-center text-[#D4EE37]">
+                <ActiveRoleIcon className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#D4EE37]">
+                Institutional Sign In
+              </span>
+            </div>
+            <h1 className="text-3xl font-bold text-white tracking-tight">
+              {currentRole.heading}
+            </h1>
+            <p className="text-xs text-white/60 mt-1.5 leading-relaxed">
+              {currentRole.sub}
+            </p>
+          </div>
+
+          {/* Sliding Segmented Role Switcher */}
+          <div className="relative grid grid-cols-3 p-1 rounded-2xl bg-white/[0.06] border border-white/12 mb-6 select-none">
+            <div
+              aria-hidden="true"
+              className="absolute top-1 bottom-1 w-[calc(33.333%-3px)] rounded-xl bg-gradient-to-r from-[#22A055] to-[#1A8446] shadow-[0_6px_18px_-6px_rgba(34,160,85,0.85)] transition-transform duration-300 ease-out"
+              style={{
+                transform: `translateX(calc(${currentRole.index * 100}% + ${currentRole.index * 3}px))`,
+              }}
             />
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight uppercase">
-            BVC SYNTAX HUB LOG IN
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-2 font-medium">
-            Bonam Venkatachalam Engineering College (Autonomous) • Smart Digital Lab Observation & Academic Management System
-          </p>
-        </div>
-
-        {/* TOP ROLE NAVIGATION WITH SMOOTH SCROLL */}
-        <div className="flex items-center justify-center gap-2 p-1.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 backdrop-blur-md mb-8 w-full max-w-md shadow-xl">
-          <button
-            type="button"
-            onClick={() => handleRoleSelect("STUDENT")}
-            className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-              activeRole === "STUDENT"
-                ? "bg-violet-600 text-white shadow-lg shadow-violet-600/30"
-                : "text-zinc-400 hover:text-white hover:bg-zinc-800/60"
-            }`}
-          >
-            <GraduationCap className="w-4 h-4" />
-            <span>Student</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRoleSelect("FACULTY")}
-            className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-              activeRole === "FACULTY"
-                ? "bg-indigo-600 text-white shadow-lg shadow-indigo-600/30"
-                : "text-zinc-400 hover:text-white hover:bg-zinc-800/60"
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Faculty</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRoleSelect("HOD")}
-            className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
-              activeRole === "HOD"
-                ? "bg-amber-600 text-white shadow-lg shadow-amber-600/30"
-                : "text-zinc-400 hover:text-white hover:bg-zinc-800/60"
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>HOD/Admin</span>
-          </button>
-        </div>
-
-        {/* 1. THREE ROLE CARDS DASHBOARD */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 w-full max-w-5xl mb-8">
-          
-          {/* Card 1: Student Login */}
-          <div 
-            onClick={() => handleRoleSelect("STUDENT")}
-            className={`relative rounded-3xl p-6 transition-all duration-300 cursor-pointer border flex flex-col justify-between ${
-              activeRole === "STUDENT"
-                ? "bg-gradient-to-b from-violet-950/40 via-zinc-900/90 to-zinc-950 border-violet-500/60 shadow-[0_0_30px_rgba(139,92,246,0.25)] ring-2 ring-violet-500/30"
-                : "bg-zinc-900/60 hover:bg-zinc-900/90 border-white/[0.08] hover:border-zinc-700 opacity-80 hover:opacity-100"
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all ${
-                  activeRole === "STUDENT" 
-                    ? "bg-violet-600 text-white shadow-[0_0_20px_rgba(139,92,246,0.4)]" 
-                    : "bg-zinc-800 text-zinc-400"
-                }`}>
-                  <GraduationCap className="w-6 h-6" />
-                </div>
-                <span className={`text-[10px] font-mono uppercase font-bold px-2.5 py-1 rounded-full ${
-                  activeRole === "STUDENT" 
-                    ? "bg-violet-500/20 text-violet-300 border border-violet-500/30" 
-                    : "bg-zinc-800/80 text-zinc-400"
-                }`}>
-                  UG Students
-                </span>
-              </div>
-
-              <h3 className="text-lg font-bold text-white mb-1.5 flex items-center gap-1.5">
-                <span>Student Login</span>
-                {activeRole === "STUDENT" && <span className="w-2 h-2 rounded-full bg-violet-400"></span>}
-              </h3>
-              
-              <p className="text-xs text-zinc-400 leading-relaxed mb-4">
-                Access assigned lab programming experiments, write & execute in the multi-server Code Space, and submit digital observations for automated evaluation.
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-violet-400">
-                {activeRole === "STUDENT" ? "Active Selection" : "Click to Select"}
-              </span>
-              <button 
-                type="button"
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
-                  activeRole === "STUDENT"
-                    ? "bg-violet-600 text-white shadow-md shadow-violet-600/30"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
-                }`}
-              >
-                <span>Student Portal</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            {["STUDENT", "FACULTY", "HOD"].map((role) => {
+              const cfg = ROLE_CONFIG[role];
+              const isAct = activeRole === role;
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => handleRoleSelect(role, false)}
+                  className={`relative z-10 py-2.5 px-2 rounded-xl text-xs font-bold transition-colors flex flex-col items-center gap-0.5 cursor-pointer ${
+                    isAct ? "text-white" : "text-white/60 hover:text-white"
+                  }`}
+                >
+                  <span>{cfg.label}</span>
+                  <span className={`text-[9px] font-mono hidden sm:block ${isAct ? "text-[#D4EE37]" : "text-white/35"}`}>
+                    {cfg.keyHint}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Card 2: Faculty Login */}
-          <div 
-            onClick={() => handleRoleSelect("FACULTY")}
-            className={`relative rounded-3xl p-6 transition-all duration-300 cursor-pointer border flex flex-col justify-between ${
-              activeRole === "FACULTY"
-                ? "bg-gradient-to-b from-indigo-950/40 via-zinc-900/90 to-zinc-950 border-indigo-500/60 shadow-[0_0_30px_rgba(99,102,241,0.25)] ring-2 ring-indigo-500/30"
-                : "bg-zinc-900/60 hover:bg-zinc-900/90 border-white/[0.08] hover:border-zinc-700 opacity-80 hover:opacity-100"
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all ${
-                  activeRole === "FACULTY" 
-                    ? "bg-indigo-600 text-white shadow-[0_0_20px_rgba(99,102,241,0.4)]" 
-                    : "bg-zinc-800 text-zinc-400"
-                }`}>
-                  <Users className="w-6 h-6" />
-                </div>
-                <span className={`text-[10px] font-mono uppercase font-bold px-2.5 py-1 rounded-full ${
-                  activeRole === "FACULTY" 
-                    ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30" 
-                    : "bg-zinc-800/80 text-zinc-400"
-                }`}>
-                  Faculty In-Charge
-                </span>
-              </div>
-
-              <h3 className="text-lg font-bold text-white mb-1.5 flex items-center gap-1.5">
-                <span>Faculty Login</span>
-                {activeRole === "FACULTY" && <span className="w-2 h-2 rounded-full bg-indigo-400"></span>}
-              </h3>
-              
-              <p className="text-xs text-zinc-400 leading-relaxed mb-4">
-                Allocate lab experiments to sections, supervise student coding in real time, review AI evaluation reports, and assign official marks with feedback.
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-indigo-400">
-                {activeRole === "FACULTY" ? "Active Selection" : "Click to Select"}
-              </span>
-              <button 
-                type="button"
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
-                  activeRole === "FACULTY"
-                    ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
-                }`}
-              >
-                <span>Faculty Portal</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Card 3: HOD Login */}
-          <div 
-            onClick={() => handleRoleSelect("HOD")}
-            className={`relative rounded-3xl p-6 transition-all duration-300 cursor-pointer border flex flex-col justify-between ${
-              activeRole === "HOD"
-                ? "bg-gradient-to-b from-amber-950/40 via-zinc-900/90 to-zinc-950 border-amber-500/60 shadow-[0_0_30px_rgba(245,158,11,0.25)] ring-2 ring-amber-500/30"
-                : "bg-zinc-900/60 hover:bg-zinc-900/90 border-white/[0.08] hover:border-zinc-700 opacity-80 hover:opacity-100"
-            }`}
-          >
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-all ${
-                  activeRole === "HOD" 
-                    ? "bg-amber-600 text-white shadow-[0_0_20px_rgba(245,158,11,0.4)]" 
-                    : "bg-zinc-800 text-zinc-400"
-                }`}>
-                  <ShieldCheck className="w-6 h-6" />
-                </div>
-                <span className={`text-[10px] font-mono uppercase font-bold px-2.5 py-1 rounded-full ${
-                  activeRole === "HOD" 
-                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/30" 
-                    : "bg-zinc-800/80 text-zinc-400"
-                }`}>
-                  Department Head
-                </span>
-              </div>
-
-              <h3 className="text-lg font-bold text-white mb-1.5 flex items-center gap-1.5">
-                <span>HOD Login</span>
-                {activeRole === "HOD" && <span className="w-2 h-2 rounded-full bg-amber-400"></span>}
-              </h3>
-              
-              <p className="text-xs text-zinc-400 leading-relaxed mb-4">
-                Departmental curriculum governance, faculty subject allocations, lab sections management, performance records, and comprehensive lab audit logs.
-              </p>
-            </div>
-
-            <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-amber-400">
-                {activeRole === "HOD" ? "Active Selection" : "Click to Select"}
-              </span>
-              <button 
-                type="button"
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
-                  activeRole === "HOD"
-                    ? "bg-amber-600 text-white shadow-md shadow-amber-600/30"
-                    : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
-                }`}
-              >
-                <span>HOD Control</span>
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-        </div>
-
-        {/* 2. DEDICATED AUTHENTICATION CONSOLE */}
-        <div ref={formCardRef} className="w-full max-w-xl bg-zinc-900/90 border border-white/[0.1] rounded-3xl p-6 sm:p-8 shadow-2xl relative overflow-hidden backdrop-blur-2xl">
-          
-          {/* Subtle Role Gradient Glow */}
-          <div className={`absolute top-0 right-0 w-72 h-72 rounded-full blur-3xl pointer-events-none transition-all duration-500 ${
-            activeRole === "STUDENT" ? "bg-violet-600/15" :
-            activeRole === "FACULTY" ? "bg-indigo-600/15" :
-            "bg-amber-600/15"
-          }`} />
-
-          {/* Card Header with Official College Logo */}
-          <div className="flex items-center gap-3.5 pb-5 mb-5 border-b border-white/[0.08]">
-            <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 p-1 flex items-center justify-center shrink-0 shadow-inner">
-              <img 
-                src="/bvc-logo.png" 
-                alt="BVCEC Official Logo" 
-                className="w-full h-full object-contain drop-shadow"
-              />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md uppercase ${
-                  activeRole === "STUDENT" ? "bg-violet-500/20 text-violet-300" :
-                  activeRole === "FACULTY" ? "bg-indigo-500/20 text-indigo-300" :
-                  "bg-amber-500/20 text-amber-300"
-                }`}>
-                  {activeRole} ACCESS
-                </span>
-                <span className="text-zinc-600 text-xs">•</span>
-                <span className="text-xs text-zinc-400 font-semibold">BVCEC Autonomous</span>
-              </div>
-              <h3 className="text-base font-bold text-white tracking-tight mt-0.5">
-                {activeRole === "STUDENT" && "Student Account Login"}
-                {activeRole === "FACULTY" && "Faculty Laboratory Login"}
-                {activeRole === "HOD" && "HOD Department Control Login"}
-              </h3>
-            </div>
-          </div>
-
-          {/* Feedback Alerts */}
+          {/* Error / Success Alerts */}
           {error && (
-            <div className="mb-5 p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-start gap-2.5 shadow-sm animate-in fade-in duration-200">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div className="mb-4 p-3.5 rounded-2xl bg-rose-500/15 border border-rose-400/35 text-rose-100 text-xs flex items-start gap-2.5 atlas-fade-in">
+              <AlertCircle className="w-4 h-4 text-rose-300 shrink-0 mt-0.5" />
               <span className="leading-relaxed">{error}</span>
             </div>
           )}
 
           {successMsg && (
-            <div className="mb-5 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-start gap-2.5 shadow-sm animate-in fade-in duration-200">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="mb-4 p-3.5 rounded-2xl bg-[#22A055]/22 border border-[#D4EE37]/40 text-[#D4EE37] text-xs flex items-start gap-2.5 atlas-fade-in">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               <span className="leading-relaxed font-semibold">{successMsg}</span>
             </div>
           )}
 
-          {/* DEDICATED INSTITUTIONAL LOGIN FORM */}
+          {/* Direct Login Form (Zero Modal, Zero Extra Clicks) */}
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                {activeRole === "STUDENT" && "Register Number"}
-                {activeRole === "FACULTY" && "Registered Phone Number / Email"}
-                {activeRole === "HOD" && "HOD Institutional Email"}
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[10px] font-mono font-semibold text-white/70 uppercase tracking-[0.14em]">
+                  {currentRole.idLabel}
+                </label>
+                {loginIdentifier.trim() && (
+                  <span className="text-[9px] font-mono px-2 py-0.5 rounded-full bg-[#D4EE37]/15 text-[#D4EE37] border border-[#D4EE37]/30">
+                    {activeRole} DETECTED
+                  </span>
+                )}
+              </div>
               <div className="relative">
+                <Mail className="w-4 h-4 text-white/40 absolute left-4 top-3.5 pointer-events-none" />
                 <input
                   ref={identifierInputRef}
                   type="text"
                   value={loginIdentifier}
                   onChange={(e) => handleIdentifierChange(e.target.value)}
-                  placeholder="Username or Register Number"
-                  autoComplete="off"
+                  placeholder={currentRole.idPlaceholder}
+                  autoComplete="username"
+                  autoFocus
                   required
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-violet-500 font-mono transition-colors"
+                  className="atlas-input w-full rounded-2xl py-3 pl-11 pr-10 text-xs font-mono"
                 />
+                {loginIdentifier && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginIdentifier("");
+                      identifierInputRef.current?.focus();
+                    }}
+                    aria-label="Clear identifier"
+                    className="absolute right-3.5 top-3.5 text-white/40 hover:text-white cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                <label className="text-[10px] font-mono font-semibold text-white/70 uppercase tracking-[0.14em]">
                   Password
                 </label>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotIdentifier(loginIdentifier || "");
-                      setForgotStep("INPUT");
-                      setForgotError(null);
-                      setForgotSuccess(null);
-                      setIsForgotModalOpen(true);
-                    }}
-                    className="text-[11px] font-semibold text-violet-400 hover:text-violet-300 hover:underline transition-colors cursor-pointer"
-                  >
-                    Forgot Password?
-                  </button>
-                </div>
+                {capsLockOn && (
+                  <span className="text-[9px] font-mono font-semibold text-amber-300">
+                    CAPS LOCK ON
+                  </span>
+                )}
               </div>
               <div className="relative">
+                <Lock className="w-4 h-4 text-white/40 absolute left-4 top-3.5 pointer-events-none" />
                 <input
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
-                  autoComplete="new-password"
+                  onKeyUp={(e) => setCapsLockOn(Boolean(e.getModifierState && e.getModifierState("CapsLock")))}
+                  onKeyDown={(e) => setCapsLockOn(Boolean(e.getModifierState && e.getModifierState("CapsLock")))}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
                   required
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors pr-10"
+                  className="atlas-input w-full rounded-2xl py-3 pl-11 pr-11 text-xs"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-2.5 text-zinc-500 hover:text-zinc-300 transition-colors"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3.5 top-3.5 text-white/45 hover:text-white cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
+            {/* Remember Me + Forgot Password */}
+            <div className="flex items-center justify-between pt-0.5 text-xs">
+              <label className="inline-flex items-center gap-2 text-white/70 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded accent-[#22A055] cursor-pointer"
+                />
+                <span>Keep me signed in</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotIdentifier(loginIdentifier || "");
+                  setForgotStep("INPUT");
+                  setForgotError(null);
+                  setForgotSuccess(null);
+                  setIsForgotModalOpen(true);
+                }}
+                className="font-semibold text-[#D4EE37] hover:underline cursor-pointer"
+              >
+                Forgot password?
+              </button>
+            </div>
+
+            {/* Primary Submit */}
             <button
               type="submit"
               disabled={isLoading}
-              className={`w-full py-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-lg disabled:opacity-50 ${
-                activeRole === "STUDENT" ? "bg-violet-600 hover:bg-violet-500 text-white shadow-violet-600/30" :
-                activeRole === "FACULTY" ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/30" :
-                "bg-amber-600 hover:bg-amber-500 text-white shadow-amber-600/30"
-              }`}
+              className="atlas-btn-emerald w-full py-3.5 rounded-2xl text-xs font-bold tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 mt-1"
             >
-              <span>{isLoading ? "Authenticating..." : `Sign In to ${activeRole} Portal`}</span>
-              <ArrowRight className="w-4 h-4" />
+              {isLoading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <>
+                  <span>{currentRole.cta}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
-
-            <div className="text-center pt-2">
-              <p className="text-[11px] text-zinc-500 leading-relaxed">
-                Institutional Access: Student & Faculty accounts are created exclusively by the Department HOD.
-              </p>
-            </div>
           </form>
-        </div>
 
-      </main>
-
-      {/* Institutional Footer */}
-      <footer className="border-t border-white/[0.08] bg-[#0c0d13]/80 py-4 px-6 text-center text-xs text-zinc-500">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <img src="/bvc-logo.png" alt="BVCEC" className="w-5 h-5 object-contain opacity-70" />
-            <span>Bonam Venkatachalam Engineering College, Odalarevu, Allavaram Mandal, Dr. B.R. Ambedkar Konaseema Dist, AP - 533210</span>
+          {/* Compact Helper Note */}
+          <div className="mt-6 pt-5 border-t border-white/10 text-[11px] text-white/50 flex items-center justify-between gap-3">
+            <span>Accounts provisioned by CSE HOD</span>
+            <span className="font-mono text-white/35 hidden sm:inline">Tab • Enter</span>
           </div>
-          <div>
-            <span>© {new Date().getFullYear()} BVCEC CODELAB • All Rights Reserved</span>
-          </div>
-        </div>
-      </footer>
+        </main>
 
-      {/* ============================================================== */}
-      {/* 1. MANDATORY FIRST-LOGIN PASSWORD CHANGE MODAL                 */}
-      {/* ============================================================== */}
+        {/* Bottom Legal Line */}
+        <footer className="relative z-10 px-6 pb-5 text-[10px] font-mono text-white/40 flex items-center justify-between">
+          <span>© {new Date().getFullYear()} BVC SYNTAX HUB</span>
+          <span>Odalarevu • 533210</span>
+        </footer>
+      </div>
+
+      {/* 1. MANDATORY FIRST-LOGIN PASSWORD CHANGE MODAL */}
       {isFirstLoginModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-zinc-900 border border-violet-500/50 rounded-2xl p-6 shadow-2xl shadow-violet-950/40">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="relative w-full max-w-md atlas-glass-strong rounded-3xl p-6 overflow-hidden atlas-fade-in">
+            <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#D4EE37] via-[#22A055] to-transparent" />
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-violet-500/20 border border-violet-500/40 flex items-center justify-center text-violet-400">
+              <div className="w-10 h-10 rounded-xl bg-[#22A055]/25 border border-[#D4EE37]/35 flex items-center justify-center text-[#D4EE37]">
                 <Lock className="w-5 h-5" />
               </div>
               <div>
                 <h4 className="text-base font-bold text-white">Mandatory Password Setup</h4>
-                <p className="text-xs text-zinc-400">BVCEC Autonomous Security Compliance</p>
+                <p className="text-xs text-white/60">BVCEC Autonomous Security Compliance</p>
               </div>
             </div>
-
-            <div className="p-3 mb-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <div className="leading-relaxed">
-                You are logging in with an institutional default password. You must set a secure personal password before entering the platform.
-              </div>
+            <div className="p-3 mb-4 rounded-2xl bg-amber-500/15 border border-amber-400/30 text-amber-100 text-xs flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+              <span>You are logging in with an institutional default password. Please set a secure personal password.</span>
             </div>
-
-            {firstLoginError && (
-              <div className="p-3 mb-4 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span>{firstLoginError}</span>
-              </div>
-            )}
-
+            {firstLoginError && <div className="p-3 mb-4 rounded-2xl bg-rose-500/18 border border-rose-400/35 text-rose-100 text-xs flex items-start gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /><span>{firstLoginError}</span></div>}
             <form onSubmit={handleFirstLoginPasswordChange} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                  New Personal Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showFirstLoginPwd ? "text" : "password"}
-                    value={firstLoginNewPwd}
-                    onChange={(e) => setFirstLoginNewPwd(e.target.value)}
-                    placeholder="Min 6 characters"
-                    required
-                    minLength={6}
-                    autoFocus
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors pr-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowFirstLoginPwd(!showFirstLoginPwd)}
-                    className="absolute right-3 top-2.5 text-zinc-500 hover:text-zinc-300 transition-colors"
-                  >
-                    {showFirstLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+              <div className="relative">
+                <input type={showFirstLoginPwd ? "text" : "password"} value={firstLoginNewPwd} onChange={(e) => setFirstLoginNewPwd(e.target.value)} placeholder="New password (min 6 chars)" required minLength={6} autoFocus className="atlas-input w-full rounded-2xl px-4 py-2.5 text-xs pr-10" />
+                <button type="button" onClick={() => setShowFirstLoginPwd(!showFirstLoginPwd)} className="absolute right-3 top-2.5 text-white/50 cursor-pointer">{showFirstLoginPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
               </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                  Confirm New Password
-                </label>
-                <div className="relative">
-                  <input
-                    type={showFirstLoginConfirmPwd ? "text" : "password"}
-                    value={firstLoginConfirmPwd}
-                    onChange={(e) => setFirstLoginConfirmPwd(e.target.value)}
-                    placeholder="Re-enter new password"
-                    required
-                    minLength={6}
-                    className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors pr-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowFirstLoginConfirmPwd(!showFirstLoginConfirmPwd)}
-                    className="absolute right-3 top-2.5 text-zinc-500 hover:text-zinc-300 transition-colors"
-                  >
-                    {showFirstLoginConfirmPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+              <div className="relative">
+                <input type={showFirstLoginConfirmPwd ? "text" : "password"} value={firstLoginConfirmPwd} onChange={(e) => setFirstLoginConfirmPwd(e.target.value)} placeholder="Confirm new password" required minLength={6} className="atlas-input w-full rounded-2xl px-4 py-2.5 text-xs pr-10" />
+                <button type="button" onClick={() => setShowFirstLoginConfirmPwd(!showFirstLoginConfirmPwd)} className="absolute right-3 top-2.5 text-white/50 cursor-pointer">{showFirstLoginConfirmPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button>
               </div>
-
               {firstLoginNewPwd && firstLoginConfirmPwd && (
                 <div className="text-[11px] font-medium flex items-center gap-1.5">
-                  {firstLoginNewPwd === firstLoginConfirmPwd ? (
-                    <span className="text-emerald-400 flex items-center gap-1">
-                      <Check className="w-3.5 h-3.5" /> Passwords match
-                    </span>
-                  ) : (
-                    <span className="text-rose-400 flex items-center gap-1">
-                      <X className="w-3.5 h-3.5" /> Passwords do not match
-                    </span>
-                  )}
+                  {firstLoginNewPwd === firstLoginConfirmPwd ? <span className="text-[#D4EE37] flex items-center gap-1"><Check className="w-3.5 h-3.5" /> Passwords match</span> : <span className="text-rose-300 flex items-center gap-1"><X className="w-3.5 h-3.5" /> Passwords do not match</span>}
                 </div>
               )}
-
-              <button
-                type="submit"
-                disabled={firstLoginLoading || !firstLoginNewPwd || firstLoginNewPwd !== firstLoginConfirmPwd}
-                className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-violet-600/30"
-              >
-                {firstLoginLoading ? (
-                  <>
-                    <RefreshCw className="w-4 h-4 animate-spin" />
-                    <span>Updating Password...</span>
-                  </>
-                ) : (
-                  <>
-                    <ShieldCheck className="w-4 h-4" />
-                    <span>Set New Password & Enter Platform</span>
-                  </>
-                )}
+              <button type="submit" disabled={firstLoginLoading || !firstLoginNewPwd || firstLoginNewPwd !== firstLoginConfirmPwd} className="atlas-btn-emerald w-full py-3 rounded-2xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer">
+                {firstLoginLoading ? (<><RefreshCw className="w-4 h-4 animate-spin" /><span>Updating...</span></>) : (<><ShieldCheck className="w-4 h-4" /><span>Set New Password & Enter</span></>)}
               </button>
-
-              <div className="flex items-center justify-between pt-2 border-t border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setIsFirstLoginModalOpen(false)}
-                  className="text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsFirstLoginModalOpen(false);
-                    setSuccessMsg(`Welcome, ${pendingUser?.fullName}! You can update your password anytime in Profile settings.`);
-                    persistSessionAndRedirect(pendingUser);
-                  }}
-                  className="text-xs text-violet-400 hover:text-violet-200 transition-colors underline font-medium cursor-pointer"
-                >
-                  Skip & Update Later in Profile
-                </button>
+              <div className="flex items-center justify-between pt-3 border-t border-white/12">
+                <button type="button" onClick={() => setIsFirstLoginModalOpen(false)} className="text-xs text-white/55 hover:text-white cursor-pointer">Cancel</button>
+                <button type="button" onClick={() => { setIsFirstLoginModalOpen(false); setSuccessMsg(`Welcome, ${pendingUser?.fullName}!`); persistSessionAndRedirect(pendingUser); }} className="text-xs text-[#D4EE37] hover:underline font-semibold cursor-pointer">Skip & Update Later</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* ============================================================== */}
-      {/* 2. FORGOT PASSWORD / ACCOUNT RECOVERY MODAL                    */}
-      {/* ============================================================== */}
+      {/* 2. FORGOT PASSWORD MODAL */}
       {isForgotModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-zinc-900 border border-violet-500/40 rounded-2xl p-6 shadow-2xl shadow-violet-900/20">
-            <button
-              onClick={() => setIsForgotModalOpen(false)}
-              className="absolute top-4 right-4 p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="relative w-full max-w-md atlas-glass-strong rounded-3xl p-6 overflow-hidden atlas-fade-in">
+            <div className="absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#D4EE37] via-[#22A055] to-transparent" />
+            <button onClick={() => setIsForgotModalOpen(false)} className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center cursor-pointer" aria-label="Close"><X className="w-4 h-4" /></button>
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-violet-500/20 border border-violet-500/40 flex items-center justify-center text-violet-400">
-                <Lock className="w-5 h-5" />
-              </div>
+              <div className="w-10 h-10 rounded-xl bg-[#22A055]/25 border border-[#D4EE37]/35 flex items-center justify-center text-[#D4EE37]"><Lock className="w-5 h-5" /></div>
               <div>
                 <h4 className="text-base font-bold text-white">Reset Account Password</h4>
-                <p className="text-xs text-zinc-400">Institutional Self-Service Recovery</p>
+                <p className="text-xs text-white/60">Institutional Recovery</p>
               </div>
             </div>
-
-            {/* Error & Success Alerts */}
-            {forgotError && (
-              <div className="p-3 mb-3 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-xs flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span>{forgotError}</span>
-              </div>
-            )}
-
-            {forgotSuccess && forgotStep !== "SUCCESS" && (
-              <div className="p-3 mb-3 rounded-xl bg-emerald-950/40 border border-emerald-800/60 text-emerald-300 text-xs flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                <span>{forgotSuccess}</span>
-              </div>
-            )}
-
-            {/* STEP 1: INPUT IDENTIFIER / METHOD */}
+            {forgotError && <div className="p-3 mb-3 rounded-2xl bg-rose-500/18 border border-rose-400/35 text-rose-100 text-xs flex items-start gap-2"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /><span>{forgotError}</span></div>}
+            {forgotSuccess && forgotStep !== "SUCCESS" && <div className="p-3 mb-3 rounded-2xl bg-[#22A055]/20 border border-[#D4EE37]/35 text-[#D4EE37] text-xs flex items-start gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /><span>{forgotSuccess}</span></div>}
             {forgotStep === "INPUT" && (
               <div>
-                {/* Method Tabs */}
-                <div className="grid grid-cols-2 gap-1.5 p-1 bg-zinc-950 border border-zinc-800 rounded-xl mb-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotMethod("EMAIL");
-                      setForgotError(null);
-                    }}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
-                      forgotMethod === "EMAIL"
-                        ? "bg-violet-600 text-white shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Mail className="w-3.5 h-3.5" />
-                    <span>College Email</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotMethod("PHONE");
-                      setForgotError(null);
-                    }}
-                    className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all ${
-                      forgotMethod === "PHONE"
-                        ? "bg-violet-600 text-white shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Phone className="w-3.5 h-3.5" />
-                    <span>Registered Phone</span>
-                  </button>
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-black/35 border border-white/12 rounded-full mb-4">
+                  <button type="button" onClick={() => { setForgotMethod("EMAIL"); setForgotError(null); }} className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs font-semibold cursor-pointer ${forgotMethod === "EMAIL" ? "atlas-btn-emerald" : "text-white/65"}`}><Mail className="w-3.5 h-3.5" /><span>Email</span></button>
+                  <button type="button" onClick={() => { setForgotMethod("PHONE"); setForgotError(null); }} className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-full text-xs font-semibold cursor-pointer ${forgotMethod === "PHONE" ? "atlas-btn-emerald" : "text-white/65"}`}><Phone className="w-3.5 h-3.5" /><span>Phone</span></button>
                 </div>
-
                 <form onSubmit={handleForgotSubmit} className="space-y-4">
-                  {forgotMethod === "EMAIL" ? (
-                    <div>
-                      <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                        College Email / Roll Number
-                      </label>
-                      <input
-                        type="text"
-                        value={forgotIdentifier}
-                        onChange={(e) => setForgotIdentifier(e.target.value)}
-                        placeholder="Username or Register Number"
-                        required
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors font-mono"
-                      />
-                      <p className="text-[11px] text-zinc-500 mt-1.5 leading-relaxed">
-                        A secure 6-digit recovery OTP will be sent to your registered @bvcgroup.in mailbox.
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                          Roll Number / Institutional Email
-                        </label>
-                        <input
-                          type="text"
-                          value={forgotIdentifier}
-                          onChange={(e) => setForgotIdentifier(e.target.value)}
-                          placeholder="Username or Register Number"
-                          required
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors font-mono"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                          Registered Mobile Number
-                        </label>
-                        <input
-                          type="tel"
-                          value={forgotPhone}
-                          onChange={(e) => setForgotPhone(e.target.value)}
-                          placeholder="e.g. 9876543210 (10 digits)"
-                          required
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors font-mono"
-                        />
-                        <p className="text-[11px] text-zinc-500 mt-1.5 leading-relaxed">
-                          Mobile recovery is only permitted for phone numbers already verified on your account.
-                        </p>
-                      </div>
-                    </>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={forgotLoading || !forgotIdentifier.trim()}
-                    className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-violet-600/30"
-                  >
-                    {forgotLoading ? (
-                      <>
-                        <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Sending Recovery Code...</span>
-                      </>
-                    ) : (
-                      <>
-                        <ArrowRight className="w-4 h-4" />
-                        <span>Send Recovery Code</span>
-                      </>
-                    )}
+                  <input type="text" value={forgotIdentifier} onChange={(e) => setForgotIdentifier(e.target.value)} placeholder="Username or Register Number" required className="atlas-input w-full rounded-2xl px-4 py-2.5 text-xs font-mono" />
+                  {forgotMethod === "PHONE" && <input type="tel" value={forgotPhone} onChange={(e) => setForgotPhone(e.target.value)} placeholder="10-digit registered mobile" required className="atlas-input w-full rounded-2xl px-4 py-2.5 text-xs font-mono" />}
+                  <button type="submit" disabled={forgotLoading || !forgotIdentifier.trim()} className="atlas-btn-emerald w-full py-3 rounded-2xl text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer">
+                    {forgotLoading ? (<><RefreshCw className="w-4 h-4 animate-spin" /><span>Sending...</span></>) : (<><ArrowRight className="w-4 h-4" /><span>Send Recovery Code</span></>)}
                   </button>
                 </form>
               </div>
             )}
-
-            {/* STEP 2: VERIFY RECOVERY OTP */}
             {forgotStep === "OTP" && (
               <form onSubmit={handleForgotSubmit} className="space-y-4">
-                <p className="text-xs text-zinc-300 leading-relaxed">
-                  Enter the 6-digit recovery code dispatched to:
-                  <br />
-                  <strong className="text-violet-400 font-mono">{forgotTargetEmail}</strong>
-                </p>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                    Recovery OTP
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={forgotOtp}
-                    onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, ""))}
-                    placeholder="• • • • • •"
-                    required
-                    autoFocus
-                    className="w-full bg-zinc-950 border border-zinc-700 focus:border-violet-500 rounded-xl px-4 py-3 text-center text-xl font-mono tracking-widest text-white placeholder-zinc-600 focus:outline-none transition-colors"
-                  />
-                  <p className="text-[11px] text-zinc-500 mt-1.5 text-center">
-                    Code expires in 5 minutes. Max 5 verification attempts.
-                  </p>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={forgotLoading || forgotOtp.trim().length !== 6}
-                  className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-violet-600/30"
-                >
-                  {forgotLoading ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Verifying Code...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Verify Code & Proceed</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="flex items-center justify-between pt-2 border-t border-zinc-800 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotStep("INPUT");
-                      setForgotError(null);
-                    }}
-                    className="text-zinc-400 hover:text-zinc-200 transition-colors"
-                  >
-                    ← Change Method
-                  </button>
-                  <button
-                    type="button"
-                    disabled={forgotCooldown > 0 || forgotLoading}
-                    onClick={() => {
-                      setForgotStep("INPUT");
-                      handleForgotSubmit(new Event("submit"));
-                    }}
-                    className="text-violet-400 hover:text-violet-300 disabled:opacity-50 transition-colors flex items-center gap-1.5"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>
-                      {forgotCooldown > 0 ? `Resend in ${forgotCooldown}s` : "Resend Code"}
-                    </span>
-                  </button>
+                <p className="text-xs text-white/75">Code sent to <strong className="text-[#D4EE37] font-mono">{forgotTargetEmail}</strong></p>
+                <input type="text" maxLength={6} value={forgotOtp} onChange={(e) => setForgotOtp(e.target.value.replace(/\D/g, ""))} placeholder="• • • • • •" required autoFocus className="atlas-input w-full rounded-2xl px-4 py-3 text-center text-xl font-mono tracking-widest" />
+                <button type="submit" disabled={forgotLoading || forgotOtp.trim().length !== 6} className="atlas-btn-emerald w-full py-3 rounded-2xl text-xs font-bold disabled:opacity-50 cursor-pointer">{forgotLoading ? "Verifying..." : "Verify Code"}</button>
+                <div className="flex justify-between pt-2 border-t border-white/12 text-xs">
+                  <button type="button" onClick={() => { setForgotStep("INPUT"); setForgotError(null); }} className="text-white/60 cursor-pointer">← Change Method</button>
+                  <button type="button" disabled={forgotCooldown > 0 || forgotLoading} onClick={() => { setForgotStep("INPUT"); handleForgotSubmit(new Event("submit")); }} className="text-[#D4EE37] font-semibold disabled:opacity-50 cursor-pointer">{forgotCooldown > 0 ? `Resend in ${forgotCooldown}s` : "Resend"}</button>
                 </div>
               </form>
             )}
-
-            {/* STEP 3: RESET PASSWORD FORM */}
             {forgotStep === "RESET" && (
               <form onSubmit={handleForgotSubmit} className="space-y-4">
-                <p className="text-xs text-zinc-300 leading-relaxed">
-                  Identity successfully verified for <strong className="text-violet-400 font-mono">{forgotTargetEmail}</strong>.
-                  Please create your new password.
-                </p>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                    New Password
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showForgotNewPwd ? "text" : "password"}
-                      value={forgotNewPassword}
-                      onChange={(e) => setForgotNewPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                      required
-                      minLength={6}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowForgotNewPwd(!showForgotNewPwd)}
-                      className="absolute right-3 top-2.5 text-zinc-500 hover:text-zinc-300 transition-colors"
-                    >
-                      {showForgotNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
-                    Confirm New Password
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showForgotConfirmPwd ? "text" : "password"}
-                      value={forgotConfirmPassword}
-                      onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                      placeholder="Re-enter new password"
-                      required
-                      minLength={6}
-                      className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-violet-500 transition-colors pr-10"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowForgotConfirmPwd(!showForgotConfirmPwd)}
-                      className="absolute right-3 top-2.5 text-zinc-500 hover:text-zinc-300 transition-colors"
-                    >
-                      {showForgotConfirmPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={forgotLoading || !forgotNewPassword || forgotNewPassword !== forgotConfirmPassword}
-                  className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition-all disabled:opacity-50 flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-violet-600/30"
-                >
-                  {forgotLoading ? (
-                    <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Updating Password...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-4 h-4" />
-                      <span>Set New Password & Complete</span>
-                    </>
-                  )}
-                </button>
+                <div className="relative"><input type={showForgotNewPwd ? "text" : "password"} value={forgotNewPassword} onChange={(e) => setForgotNewPassword(e.target.value)} placeholder="New password" required minLength={6} className="atlas-input w-full rounded-2xl px-4 py-2.5 text-xs pr-10" /><button type="button" onClick={() => setShowForgotNewPwd(!showForgotNewPwd)} className="absolute right-3 top-2.5 text-white/50 cursor-pointer">{showForgotNewPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
+                <div className="relative"><input type={showForgotConfirmPwd ? "text" : "password"} value={forgotConfirmPassword} onChange={(e) => setForgotConfirmPassword(e.target.value)} placeholder="Confirm new password" required minLength={6} className="atlas-input w-full rounded-2xl px-4 py-2.5 text-xs pr-10" /><button type="button" onClick={() => setShowForgotConfirmPwd(!showForgotConfirmPwd)} className="absolute right-3 top-2.5 text-white/50 cursor-pointer">{showForgotConfirmPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}</button></div>
+                <button type="submit" disabled={forgotLoading || !forgotNewPassword || forgotNewPassword !== forgotConfirmPassword} className="atlas-btn-emerald w-full py-3 rounded-2xl text-xs font-bold disabled:opacity-50 cursor-pointer">{forgotLoading ? "Updating..." : "Set New Password"}</button>
               </form>
             )}
-
-            {/* STEP 4: SUCCESS CONFIRMATION */}
             {forgotStep === "SUCCESS" && (
               <div className="text-center py-4 space-y-4">
-                <div className="w-14 h-14 mx-auto rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-                <div>
-                  <h4 className="text-lg font-bold text-white">Password Updated!</h4>
-                  <p className="text-xs text-zinc-300 mt-1 max-w-xs mx-auto">
-                    Your institutional password has been securely reset. We have pre-filled your new credentials.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsForgotModalOpen(false)}
-                  className="w-full py-3 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-bold transition-all cursor-pointer shadow-lg shadow-violet-600/30"
-                >
-                  Back to Sign In
-                </button>
+                <div className="w-14 h-14 mx-auto rounded-full bg-[#22A055]/25 border border-[#D4EE37]/40 flex items-center justify-center text-[#D4EE37]"><CheckCircle2 className="w-8 h-8" /></div>
+                <h4 className="text-lg font-bold text-white">Password Updated</h4>
+                <button type="button" onClick={() => setIsForgotModalOpen(false)} className="atlas-btn-emerald w-full py-3 rounded-2xl text-xs font-bold cursor-pointer">Back to Sign In</button>
               </div>
             )}
           </div>
         </div>
       )}
-
     </div>
   );
 }

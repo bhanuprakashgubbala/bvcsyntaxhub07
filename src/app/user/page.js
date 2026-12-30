@@ -1,11 +1,182 @@
 "use client";
-import { Trophy, Star, ChevronRight, GraduationCap, Building2, BookOpen } from 'lucide-react';
-import * as Icons from 'lucide-react';
+
+import { useState, useMemo, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import {
+  Terminal,
+  Swords,
+  ListTodo,
+  FileText,
+  BoxSelect,
+  Crown,
+  Target,
+  Keyboard,
+  Headphones,
+  ShieldAlert,
+  ArrowUpRight,
+  Search,
+  ChevronDown,
+  Lock,
+} from 'lucide-react';
 import { useUser } from '@/context/UserContext';
+import AtlasShowcaseCarousel from '@/components/atlas/AtlasShowcaseCarousel';
+import {
+  MasteryArcGauge,
+  SkillRadarChart,
+  ActivitySplineChart,
+  CompilerConstellation,
+} from '@/components/atlas/AtlasCharts';
+
+const MODULE_SLIDES = [
+  {
+    id: 'codespace',
+    href: '/user/codespace',
+    category: 'CLOUD IDE • 6 COMPILERS',
+    shortCategory: 'Cloud IDE',
+    title: 'Code Space',
+    description: 'Write, compile, and run Python, C, C++, Java, JS, TS, Go & Rust in a full Monaco IDE with live interactive terminal and failover.',
+    shortDesc: 'Multi-file Monaco IDE & 6 compiler servers.',
+    image: '/showcase/codespace.jpg',
+    gradient: 'linear-gradient(135deg, #0D3A40 0%, #0C1A22 100%)',
+    icon: Terminal,
+    ctaLabel: 'Launch Code Space',
+    meta: ['8 Languages', 'Auto Failover', 'Live Stdin'],
+  },
+  {
+    id: 'codearena',
+    href: '/user/codearena',
+    category: 'COMPETITIVE CODING',
+    shortCategory: 'Arena',
+    title: 'CodeArena',
+    description: 'Solve algorithmic challenges, run test suites, receive AI Socratic hints, and climb the institutional coding leaderboard.',
+    shortDesc: 'Challenges, test cases & AI mentor.',
+    image: '/showcase/codearena.jpg',
+    gradient: 'linear-gradient(135deg, #1F2937 0%, #0E1726 100%)',
+    icon: Swords,
+    ctaLabel: 'Enter CodeArena',
+    meta: ['AI Socratic Tutor', 'Big-O Score', 'Rankings'],
+  },
+  {
+    id: 'tasks',
+    href: '/user/tasks',
+    category: 'DIGITAL LABORATORY',
+    shortCategory: 'Lab Tasks',
+    title: 'Tasks & Labs',
+    description: 'Complete assigned lab experiments, submit verified code snapshots, and print official Digital Observation Books.',
+    shortDesc: 'Lab records & printable PDF books.',
+    image: '/showcase/labs.jpg',
+    gradient: 'linear-gradient(135deg, #2D2118 0%, #111820 100%)',
+    icon: ListTodo,
+    ctaLabel: 'Open Lab Tasks',
+    meta: ['Observation PDF', 'Faculty Review', 'Rubrics'],
+  },
+  {
+    id: 'visualizer',
+    href: '/user/visualizer',
+    category: 'VISUAL LEARNING',
+    shortCategory: 'Visualizer',
+    title: 'DSA Visualizer',
+    description: 'Watch sorting algorithms, trees, stacks, queues, and graphs come alive step-by-step with interactive visual transitions.',
+    shortDesc: 'Step-by-step algorithm demos.',
+    image: '/showcase/visualizer.jpg',
+    gradient: 'linear-gradient(135deg, #231136 0%, #0E2922 100%)',
+    icon: BoxSelect,
+    ctaLabel: 'Launch Visualizer',
+    meta: ['Animations', 'Data Structures', 'Interactive'],
+  },
+  {
+    id: 'assessments',
+    href: '/user/assessments',
+    category: 'EVALUATIONS & EXAMS',
+    shortCategory: 'Exams',
+    title: 'Assessments',
+    description: 'Take timed mock tests, video training quizzes, and proctored coding exams with fullscreen & tab-switch monitoring.',
+    shortDesc: 'Mock tests & proctored exams.',
+    image: '/showcase/assessments.jpg',
+    gradient: 'linear-gradient(135deg, #102B24 0%, #0D161E 100%)',
+    icon: FileText,
+    ctaLabel: 'View Assessments',
+    meta: ['Proctored HUD', 'Auto-Graded', 'Timed'],
+  },
+  {
+    id: 'leaderboard',
+    href: '/user/leaderboard',
+    category: 'INSTITUTIONAL RANKING',
+    shortCategory: 'Rankings',
+    title: 'Leaderboard',
+    description: 'Track top performers across CSE sections, compare solved problems, points earned, and daily coding streaks.',
+    shortDesc: 'Live points & section rankings.',
+    image: '/showcase/leaderboard.jpg',
+    gradient: 'linear-gradient(135deg, #192420 0%, #0D1216 100%)',
+    icon: Crown,
+    ctaLabel: 'View Rankings',
+    meta: ['Points', 'Streaks', 'Sections'],
+  },
+  {
+    id: 'practice',
+    href: '/user/practice',
+    category: 'SKILL DRILLS',
+    shortCategory: 'Practice',
+    title: 'Practice',
+    description: 'Sharpen your core CS concepts with topic-wise MCQ drills, auto-evaluation, and instant concept feedback.',
+    shortDesc: 'Topic-wise MCQ practice drills.',
+    image: '/showcase/practice.jpg',
+    gradient: 'linear-gradient(135deg, #16222E 0%, #0B1218 100%)',
+    icon: Target,
+    ctaLabel: 'Start Practice',
+    meta: ['MCQs', 'Instant Score', 'Topics'],
+  },
+  {
+    id: 'typing-test',
+    href: '/user/typing-test',
+    category: 'SPEED & ACCURACY',
+    shortCategory: 'Typing',
+    title: 'Typing Test',
+    description: 'Train coding speed and syntax accuracy using real Python, C, C++, and Java snippets under timed sessions.',
+    shortDesc: 'WPM & code syntax accuracy.',
+    image: '/showcase/typing-test.jpg',
+    gradient: 'linear-gradient(135deg, #0E2F36 0%, #0C151B 100%)',
+    icon: Keyboard,
+    ctaLabel: 'Start Typing Test',
+    meta: ['WPM', 'Accuracy', 'Code Snippets'],
+  },
+  {
+    id: 'lsrw',
+    href: '/user/lsrw',
+    category: 'COMMUNICATION LAB',
+    shortCategory: 'LSRW',
+    title: 'LSRW Skills',
+    description: 'Build listening, speaking, reading, and writing confidence with placement-ready language exercises.',
+    shortDesc: 'Listening, speaking & writing.',
+    image: '/showcase/lsrw.jpg',
+    gradient: 'linear-gradient(135deg, #0F2722 0%, #0D1419 100%)',
+    icon: Headphones,
+    ctaLabel: 'Open LSRW Lab',
+    meta: ['Listening', 'Speaking', 'Writing'],
+  },
+  {
+    id: 'pentest',
+    href: '/user/pentest',
+    category: 'CYBERSECURITY LAB',
+    shortCategory: 'Security',
+    title: 'CS PenTest Lab',
+    description: 'Explore ethical hacking fundamentals, vulnerability awareness, and defensive security labs safely.',
+    shortDesc: 'Cybersecurity awareness lab.',
+    image: '/showcase/pentest.jpg',
+    gradient: 'linear-gradient(135deg, #121F24 0%, #0B1418 100%)',
+    icon: ShieldAlert,
+    ctaLabel: 'Enter PenTest Lab',
+    meta: ['Cybersecurity', 'Defense Lab'],
+  },
+];
 
 export default function UserDashboard() {
   const { user: authUser } = useUser();
+  const router = useRouter();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
 
   const computeInitials = (name, email) => {
     if (name && name !== "Student" && name !== "BVC Student") {
@@ -13,206 +184,159 @@ export default function UserDashboard() {
       if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
       return name.slice(0, 2).toUpperCase();
     }
-    if (email) {
-      const clean = email.split("@")[0];
-      return clean.slice(0, 2).toUpperCase();
-    }
+    if (email) return email.split("@")[0].slice(0, 2).toUpperCase();
     return "ST";
   };
 
-  const resolvedName = authUser?.fullName || authUser?.name || (typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-name') : '') || "Student";
-  const resolvedEmail = authUser?.email || (typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-email') : '') || "";
-  const resolvedRoll = authUser?.rollNumber || authUser?.studentId || (typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-roll') : '') || "";
-  const resolvedPhone = authUser?.phone || (typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-phone') : '') || "";
+  const resolvedName = authUser?.fullName || authUser?.name || (mounted ? localStorage.getItem('bvcec-user-name') : '') || "Student";
+  const resolvedEmail = authUser?.email || (mounted ? localStorage.getItem('bvcec-user-email') : '') || "";
+  const resolvedRoll = authUser?.rollNumber || authUser?.studentId || (mounted ? localStorage.getItem('bvcec-user-roll') : '') || "";
+  const resolvedPhone = authUser?.phone || (mounted ? localStorage.getItem('bvcec-user-phone') : '') || "";
 
   const userData = {
     name: resolvedName,
     email: resolvedEmail,
     studentId: resolvedRoll,
     phone: resolvedPhone,
-    branchName: authUser?.branchName || "Computer Science & Engineering",
     branchShort: authUser?.branchShort || "CSE",
     studyingYear: authUser?.studyingYear || "II Year (2-2)",
-    section: authUser?.section || (typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-section') : '') || "CSE-A",
-    department: authUser?.department || "Computer Science & Engineering",
-    batchYear: authUser?.batchYear || "2025-2026",
-    organization: authUser?.organization || "BVCEC Odalarevu",
+    section: authUser?.section || (mounted ? localStorage.getItem('bvcec-user-section') : '') || "CSE-A",
     points: authUser?.points ?? authUser?.totalPoints ?? 0,
     initials: computeInitials(resolvedName, resolvedEmail),
   };
 
+  const filteredModules = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return MODULE_SLIDES;
+    return MODULE_SLIDES.filter((m) => m.title.toLowerCase().includes(q) || m.shortDesc.toLowerCase().includes(q) || m.category.toLowerCase().includes(q));
+  }, [searchQuery]);
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <h1 className="text-2xl font-bold text-zinc-50">Dashboard</h1>
-      
-      {/* Student Profile Card with Auto-detected Branch */}
-      <div className="bg-zinc-900 rounded-xl shadow-sm border border-zinc-800 p-6 relative overflow-hidden">
-        {/* Glow effects */}
-        <div className="absolute top-0 right-0 w-64 h-64 bg-violet-500/10 rounded-full blur-3xl"></div>
-        
-        <div className="flex flex-col md:flex-row items-start md:items-center gap-6 relative z-10">
-          <div className="relative">
-            <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-violet-600 flex items-center justify-center text-3xl font-bold text-white shadow-[0_0_20px_rgba(16,185,129,0.3)]">
-              {userData.initials}
-            </div>
-            <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-emerald-500 border-4 border-zinc-900 rounded-full shadow-[0_0_8px_#10B981]"></div>
-          </div>
-          
-          <div className="flex-1 grid grid-cols-2 md:grid-cols-6 gap-y-4 gap-x-4">
-            {/* Student Name & Badges */}
-            <div className="col-span-2 md:col-span-6">
-              <div className="flex items-center justify-between flex-wrap gap-2 mb-1">
-                <p className="text-xs text-zinc-400 font-mono uppercase tracking-wider">Official Student Profile</p>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">
-                  Institutional Identity Locked (Read-Only)
-                </span>
+    <div className="w-full bg-[#0B1014] text-white">
+      {/* 1. EXACT VIDEO EXPANDING-CARD FULL-BLEED CAROUSEL WITH ALL 10 MODULES */}
+      <AtlasShowcaseCarousel
+        slides={MODULE_SLIDES}
+        autoPlayMs={7500}
+        onPrimaryAction={(slide) => router.push(slide.href)}
+        heroExtraSlot={
+          <a
+            href="#analytics"
+            className="px-4 py-2.5 rounded-full text-xs font-semibold text-white/80 hover:text-[#D4EE37] flex items-center gap-1.5 transition-colors"
+          >
+            <span>Profile & Analytics</span>
+            <ChevronDown className="w-4 h-4" />
+          </a>
+        }
+      />
+
+      {/* 2. TRANSLUCENT FROSTED STUDENT DOSSIER + LIVE VISUALIZATIONS BELOW THE FOLD */}
+      <section id="analytics" className="relative px-4 sm:px-8 py-14 overflow-hidden">
+        <img src="/showcase/campus.jpg" alt="" className="absolute inset-0 w-full h-full object-cover opacity-20 blur-md scale-105 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0B1014] via-[#0B1014]/88 to-[#0B1014] pointer-events-none" />
+
+        <div className="relative z-10 max-w-7xl mx-auto space-y-8">
+          {/* Student Profile Banner */}
+          <div className="atlas-glass rounded-3xl p-6 sm:p-7 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-8 flex flex-col sm:flex-row items-start sm:items-center gap-5">
+              <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-[#22A055] to-[#D4EE37] flex items-center justify-center text-[#0B1014] font-extrabold text-2xl shrink-0 shadow-xl">
+                {userData.initials}
               </div>
-              <div className="flex items-center gap-2.5 flex-wrap">
-                <h2 className="font-bold text-xl text-zinc-50 uppercase tracking-tight">
-                  {userData.name}
-                </h2>
-                <span className="px-2.5 py-0.5 bg-violet-500/20 text-violet-300 border border-violet-500/40 rounded-full text-xs font-medium">
-                  {userData.branchShort}
-                </span>
-                <span className="px-2.5 py-0.5 bg-zinc-800 text-zinc-300 border border-zinc-700 rounded-full text-xs font-mono">
-                  {userData.studyingYear}
-                </span>
-                <span className="px-2.5 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-full text-xs font-mono">
-                  Section: {userData.section}
-                </span>
+              <div className="min-w-0 space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-mono uppercase tracking-[0.14em] px-2.5 py-0.5 rounded-full bg-[#22A055]/25 text-[#D4EE37] border border-[#D4EE37]/30">
+                    {userData.branchShort} • {userData.section}
+                  </span>
+                  <span className="text-[10px] font-mono text-white/60 flex items-center gap-1">
+                    <Lock className="w-3 h-3" /> Official Profile
+                  </span>
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-white truncate">{userData.name}</h2>
+                <p className="text-xs font-mono text-white/70 truncate">
+                  {userData.studentId || "—"} • {userData.email || "—"} {userData.phone ? `• ${userData.phone}` : ''}
+                </p>
               </div>
             </div>
-
-            {/* 1. Register Number */}
-            <div className="col-span-1 md:col-span-2">
-              <p className="text-xs text-zinc-400 mb-1 font-mono">Register Number</p>
-              <p className="font-bold text-emerald-400 font-mono text-sm tracking-wide">{userData.studentId || "—"}</p>
-            </div>
-
-            {/* 2. College Email */}
-            <div className="col-span-1 md:col-span-2">
-              <p className="text-xs text-zinc-400 mb-1 font-mono">College Email</p>
-              <p className="font-semibold text-zinc-200 text-sm truncate font-mono" title={userData.email}>{userData.email || "—"}</p>
-            </div>
-
-            {/* 3. Phone Number */}
-            <div className="col-span-1 md:col-span-2">
-              <p className="text-xs text-zinc-400 mb-1 font-mono">Registered Phone</p>
-              <p className="font-semibold text-zinc-200 text-sm font-mono">{userData.phone || "—"}</p>
-            </div>
-
-            {/* 4. Branch */}
-            <div className="col-span-1 md:col-span-3">
-              <p className="text-xs text-zinc-400 mb-1 font-mono">Branch</p>
-              <p className="font-semibold text-zinc-200 text-sm truncate" title={userData.branchName}>{userData.branchName}</p>
-            </div>
-
-            {/* 5. Studying Year */}
-            <div className="col-span-1 md:col-span-3">
-              <p className="text-xs text-zinc-400 mb-1 font-mono">Studying Year</p>
-              <p className="font-semibold text-zinc-200 text-sm">{userData.studyingYear}</p>
+            <div className="lg:col-span-4 flex justify-center lg:border-l lg:border-white/12">
+              <MasteryArcGauge
+                value={userData.points}
+                max={99}
+                label="Tier I → II"
+                centerValue={String(userData.points)}
+                subText={`${Math.max(0, 99 - userData.points)} pts to Novice Lv2`}
+                size={170}
+              />
             </div>
           </div>
 
-          <div className="bg-zinc-950/60 rounded-xl p-5 border border-zinc-800 text-center min-w-[140px] shadow-[0_0_15px_rgba(16,185,129,0.1)]">
-            <p className="text-xs text-emerald-400 font-mono uppercase mb-1">Total Points</p>
-            <div className="flex items-center justify-center gap-1.5">
-              <Star className="w-5 h-5 text-emerald-400 fill-emerald-400 shadow-emerald-500/50" />
-              <span className="text-3xl font-bold text-emerald-100 font-mono">{userData.points}</span>
+          {/* 3-Chart Live Visualization Stage */}
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="atlas-glass rounded-3xl p-6">
+              <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#D4EE37] mb-1">Domain Mastery</p>
+              <h3 className="text-lg font-bold text-white mb-2">Skill Profile Radar</h3>
+              <SkillRadarChart size={220} />
+            </div>
+            <div className="atlas-glass rounded-3xl p-6 flex flex-col justify-between">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#D4EE37] mb-1">Weekly Velocity</p>
+                  <h3 className="text-lg font-bold text-white">Practice Momentum</h3>
+                </div>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#22A055]/25 text-[#D4EE37]">+18%</span>
+              </div>
+              <ActivitySplineChart height={150} />
+            </div>
+            <div className="atlas-glass rounded-3xl p-6">
+              <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#D4EE37] mb-1">Live Infrastructure</p>
+              <h3 className="text-lg font-bold text-white mb-2">6-Server Compiler Grid</h3>
+              <CompilerConstellation />
             </div>
           </div>
-        </div>
-      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Performance Tier */}
-        <div className="bg-zinc-900 rounded-xl shadow-sm border border-zinc-800 p-6 md:col-span-3">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-bold text-zinc-50 flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-violet-500" />
-              Academic & Coding Tier
-            </h2>
-            <span className="px-3 py-1 bg-cyan-500/10 text-cyan-400 font-semibold text-sm rounded-full border border-cyan-500/20">
-              Rookie Lv1
-            </span>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex justify-between text-sm">
-              <span className="text-zinc-400 font-medium">Progress to Lv2</span>
-              <span className="text-violet-400 font-bold">{userData.points} / 99 pts</span>
-            </div>
-            
-            <div className="w-full h-3 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800">
-              <div 
-                className="h-full bg-gradient-to-r from-cyan-500 to-violet-500 relative transition-all" 
-                style={{ width: `${Math.min(100, Math.max(5, (userData.points / 99) * 100))}%` }}
-              >
-                 <div className="absolute top-0 right-0 bottom-0 w-2 bg-white/30 blur-[1px]"></div>
+          {/* All 10 Modules Quick Directory with Search */}
+          <div className="atlas-glass rounded-3xl p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 mb-5 border-b border-white/12">
+              <div>
+                <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#D4EE37]">All Modules</p>
+                <h3 className="text-xl font-bold text-white">Complete Platform Index</h3>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search all 10 modules..."
+                  className="atlas-input w-full rounded-full py-2 pl-4 pr-10 text-xs"
+                />
+                <Search className="w-4 h-4 text-white/50 absolute right-3.5 top-2.5 pointer-events-none" />
               </div>
             </div>
 
-            <div className="flex items-center justify-between pt-4">
-              <div className="text-center">
-                <div className="w-8 h-8 rounded-full bg-violet-500/20 border-2 border-violet-500 text-violet-400 flex items-center justify-center font-bold text-sm mx-auto mb-2 shadow-[0_0_10px_rgba(139,92,246,0.3)]">1</div>
-                <p className="text-xs font-semibold text-zinc-50">Rookie</p>
-              </div>
-              <div className="flex-1 border-t-2 border-dashed border-zinc-700 mx-4"></div>
-              <div className="text-center">
-                <div className="w-8 h-8 rounded-full bg-zinc-950 border-2 border-zinc-800 text-zinc-500 flex items-center justify-center font-bold text-sm mx-auto mb-2">2</div>
-                <p className="text-xs font-medium text-zinc-400">Novice</p>
-              </div>
-              <div className="flex-1 border-t-2 border-dashed border-zinc-700 mx-4"></div>
-              <div className="text-center">
-                <div className="w-8 h-8 rounded-full bg-zinc-950 border-2 border-zinc-800 text-zinc-500 flex items-center justify-center font-bold text-sm mx-auto mb-2">3</div>
-                <p className="text-xs font-medium text-zinc-400">Scholar</p>
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {filteredModules.map((mod) => {
+                const Icon = mod.icon;
+                return (
+                  <Link
+                    key={mod.id}
+                    href={mod.href}
+                    className="group relative h-36 rounded-2xl overflow-hidden border border-white/15 hover:border-[#D4EE37]/70 transition-all"
+                  >
+                    <img src={mod.image} alt={mod.title} className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/15" />
+                    <div className="absolute top-3 left-3 w-8 h-8 rounded-full bg-black/45 border border-white/25 flex items-center justify-center text-white group-hover:bg-[#22A055] transition-colors">
+                      <Icon className="w-3.5 h-3.5" />
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-white/60 group-hover:text-[#D4EE37] absolute top-3.5 right-3.5 transition-colors" />
+                    <div className="absolute bottom-3 left-3.5 right-3.5">
+                      <p className="text-[9px] font-mono uppercase tracking-wider text-[#D4EE37]">{mod.shortCategory}</p>
+                      <h4 className="text-sm font-bold text-white leading-tight">{mod.title}</h4>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </div>
-      </div>
-
-      {/* 14 Modules Grid */}
-      <div>
-        <h2 className="text-xl font-bold text-zinc-50 mb-6 flex items-center gap-2">
-          <div className="w-2 h-6 bg-violet-500 rounded-full shadow-[0_0_10px_rgba(139,92,246,0.5)]"></div>
-          Platform Modules
-        </h2>
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          <ModuleCard href="/user/tasks" icon="ListTodo" title="Tasks & Labs" desc="Academic Lab Tasks & Records" color="violet" />
-          <ModuleCard href="/user/codespace" icon="Terminal" title="Codespace" desc="Cloud IDE & Compiler" color="violet" />
-          <ModuleCard href="/user/codearena" icon="Swords" title="CodeArena" desc="Competitive Coding" color="violet" />
-          <ModuleCard href="/user/assessments" icon="FileText" title="Assessments" desc="Mock Tests & Exams" color="emerald" />
-          <ModuleCard href="/user/leaderboard" icon="Crown" title="Leaderboard" desc="Global Rankings" color="violet" />
-          <ModuleCard href="/user/lsrw" icon="Headphones" title="LSRW" desc="Language Training" color="violet" />
-          <ModuleCard href="/user/practice" icon="Target" title="Practice" desc="Topic-wise MCQs" color="violet" />
-          <ModuleCard href="/user/typing-test" icon="Keyboard" title="Typing Test" desc="Speed & Accuracy" color="violet" />
-          <ModuleCard href="/user/courses" icon="BookOpen" title="Courses" desc="Structured Learning" color="violet" />
-          <ModuleCard href="/user/visualizer" icon="BoxSelect" title="DSA Visualizer" desc="Algorithm Demos" color="violet" />
-          <ModuleCard href="/user/pair-programming" icon="Users" title="Pair Programming" desc="Collaborative Code" color="violet" />
-          <ModuleCard href="/user/blogs" icon="Newspaper" title="Blogs" desc="Articles & Posts" color="violet" />
-          <ModuleCard href="/user/pentest" icon="ShieldAlert" title="CS PenTest Lab" desc="Cybersecurity" color="emerald" />
-        </div>
-      </div>
+      </section>
     </div>
-  );
-}
-
-function ModuleCard({ href, icon, title, desc, color }) {
-  const IconComponent = Icons[icon] || Icons.Code;
-  
-  const colorMap = {
-    violet: "text-violet-400 bg-violet-500/10 border-violet-500/20 group-hover:border-violet-500/50 group-hover:bg-violet-500/20",
-    emerald: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20 group-hover:border-emerald-500/50 group-hover:bg-emerald-500/20",
-  };
-
-  return (
-    <Link href={href} className="group block p-5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-violet-500 hover:shadow-[0_0_15px_rgba(139,92,246,0.15)] transition-all duration-300">
-      <div className={`w-12 h-12 rounded-lg flex items-center justify-center border transition-colors mb-4 ${colorMap[color]}`}>
-        <IconComponent className="w-6 h-6" />
-      </div>
-      <h3 className="font-bold text-zinc-50 mb-1">{title}</h3>
-      <p className="text-xs font-medium text-zinc-400">{desc}</p>
-    </Link>
   );
 }

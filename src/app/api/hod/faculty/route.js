@@ -54,20 +54,9 @@ export async function GET(req) {
     const allocationStatus = (searchParams.get('allocationStatus') || '').trim().toUpperCase();
     const accountStatusFilter = (searchParams.get('accountStatus') || '').trim().toUpperCase();
 
-    const facultiesRaw = await db.user.findMany({
+    const facultiesAll = await db.user.findMany({
       where: {
         role: 'FACULTY',
-        ...(department && department !== 'ALL' ? {
-          department: { contains: department, mode: 'insensitive' },
-        } : {}),
-        ...(search ? {
-          OR: [
-            { fullName: { contains: search, mode: 'insensitive' } },
-            { email: { contains: search, mode: 'insensitive' } },
-            { employeeId: { contains: search, mode: 'insensitive' } },
-            { phone: { contains: search, mode: 'insensitive' } },
-          ],
-        } : {}),
       },
       select: {
         id: true,
@@ -99,6 +88,18 @@ export async function GET(req) {
         },
       },
       orderBy: { createdAt: 'desc' },
+    });
+
+    // Cross-DB (SQLite + PostgreSQL) case-insensitive filtering
+    const deptLower = department && department !== 'ALL' ? department.toLowerCase() : '';
+    const searchLower = search ? search.toLowerCase() : '';
+    const facultiesRaw = facultiesAll.filter(f => {
+      if (deptLower && !(f.department || '').toLowerCase().includes(deptLower)) return false;
+      if (searchLower) {
+        const haystack = [f.fullName || '', f.email || '', f.employeeId || '', f.phone || ''].join(' ').toLowerCase();
+        if (!haystack.includes(searchLower)) return false;
+      }
+      return true;
     });
 
     const faculties = facultiesRaw.map(f => {

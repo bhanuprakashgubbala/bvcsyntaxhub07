@@ -9,13 +9,22 @@ export async function GET(req) {
     const limit = parseInt(searchParams.get('limit') || '50', 10);
 
     const users = await db.user.findMany({
-      orderBy: { totalPoints: 'desc' },
+      where: {
+        role: 'STUDENT',
+      },
+      orderBy: [
+        { totalPoints: 'desc' },
+        { currentStreak: 'desc' },
+        { fullName: 'asc' },
+      ],
       take: limit,
       select: {
         id: true,
         fullName: true,
         email: true,
         studentId: true,
+        rollNumber: true,
+        role: true,
         department: true,
         batchYear: true,
         organization: true,
@@ -24,20 +33,23 @@ export async function GET(req) {
       }
     });
 
-    const parsedUsers = users.map((u, index) => {
-      const parsed = parseRegistrationNumber(u.email);
-      return {
-        rank: index + 1,
-        id: u.id,
-        name: u.fullName || parsed.fullName || 'Student',
-        email: u.email,
-        studentId: u.studentId || parsed.studentId,
-        department: (u.department || parsed.department || 'Computer Science').replace(/\s*\([^)]*Section[^)]*\)/gi, ''),
-        branchShort: parsed.branchShort || 'CSE',
-        college: u.organization || parsed.college || 'BVC Group',
-        points: u.totalPoints || 0,
-      };
-    });
+    const parsedUsers = users
+      .filter((u) => String(u.role || '').toUpperCase() === 'STUDENT')
+      .map((u, index) => {
+        const parsed = parseRegistrationNumber(u.email);
+        return {
+          rank: index + 1,
+          id: u.id,
+          role: 'STUDENT',
+          name: u.fullName || parsed.fullName || 'Student',
+          email: u.email,
+          studentId: u.studentId || u.rollNumber || parsed.studentId,
+          department: (u.department || parsed.department || 'Computer Science').replace(/\s*\([^)]*Section[^)]*\)/gi, ''),
+          branchShort: parsed.branchShort || 'CSE',
+          college: u.organization || parsed.college || 'BVC Group',
+          points: u.totalPoints || 0,
+        };
+      });
 
     return NextResponse.json({
       success: true,

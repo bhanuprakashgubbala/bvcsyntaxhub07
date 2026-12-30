@@ -3,6 +3,17 @@ import { db } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
+function formatDuration(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  if (s <= 0) return null;
+  const hrs = Math.floor(s / 3600);
+  const mins = Math.floor((s % 3600) / 60);
+  const secs = s % 60;
+  if (hrs > 0) return `${hrs}h ${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
+  if (mins > 0) return `${mins}m ${String(secs).padStart(2, '0')}s`;
+  return `${secs}s`;
+}
+
 export async function GET(req) {
   try {
     const { searchParams } = new URL(req.url);
@@ -89,16 +100,41 @@ export async function GET(req) {
       orderBy: { submittedAt: 'desc' }
     });
 
+    const enrichedObservations = observations.map((obs) => {
+      let reportObj = null;
+      if (obs.aiEvaluationReport) {
+        try {
+          reportObj = JSON.parse(obs.aiEvaluationReport);
+        } catch {}
+      }
+      const tracking = reportObj?.timeTracking && typeof reportObj.timeTracking === 'object'
+        ? reportObj.timeTracking
+        : null;
+      const activeSeconds = tracking ? Math.max(0, Math.round(Number(tracking.activeSeconds) || 0)) : 0;
+      const totalElapsedSeconds = tracking ? Math.max(0, Math.round(Number(tracking.totalElapsedSeconds) || 0)) : 0;
+      const formattedActive = formatDuration(activeSeconds);
+      const formattedTotal = formatDuration(totalElapsedSeconds);
+      return {
+        ...obs,
+        timeSpentSeconds: activeSeconds,
+        totalElapsedSeconds,
+        startedAt: tracking?.startedAt || null,
+        timeTakenLabel: formattedActive || 'Not recorded',
+        totalElapsedLabel: formattedTotal || null,
+        timeTrackingSource: activeSeconds > 0 ? 'tracked' : 'not_recorded',
+      };
+    });
+
     // Compute faculty evaluation stats
-    const totalSubmissions = observations.length;
-    const approvedCount = observations.filter(o => o.status === 'APPROVED' || o.status === 'EVALUATED').length;
-    const correctionCount = observations.filter(o => o.status === 'CORRECTION_REQUIRED').length;
-    const pendingCount = observations.filter(o => o.status === 'SUBMITTED_FOR_EVALUATION' || o.status === 'RESUBMITTED' || o.status === 'SUBMITTED').length;
+    const totalSubmissions = enrichedObservations.length;
+    const approvedCount = enrichedObservations.filter(o => o.status === 'APPROVED' || o.status === 'EVALUATED').length;
+    const correctionCount = enrichedObservations.filter(o => o.status === 'CORRECTION_REQUIRED').length;
+    const pendingCount = enrichedObservations.filter(o => o.status === 'SUBMITTED_FOR_EVALUATION' || o.status === 'RESUBMITTED' || o.status === 'SUBMITTED').length;
 
     return NextResponse.json({ 
       success: true, 
       stats: { totalSubmissions, approvedCount, correctionCount, pendingCount },
-      observations 
+      observations: enrichedObservations
     });
   } catch (error) {
     console.error('Error fetching faculty observations:', error);

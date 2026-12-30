@@ -37,7 +37,7 @@ export async function POST(req) {
       server, 
       serverId, 
       engine, 
-      autoFallback = false 
+      autoFallback = true 
     } = body;
 
     if (!language || !code) {

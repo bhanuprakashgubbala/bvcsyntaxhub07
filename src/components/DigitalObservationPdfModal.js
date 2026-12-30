@@ -245,7 +245,7 @@ export default function DigitalObservationPdfModal({
                           )}
                         </td>
                         <td className="py-2 px-3 text-center font-mono font-bold text-indigo-900">
-                          {isApproved && marks !== null && marks !== undefined ? `${marks} / 10` : '--'}
+                          {isApproved && marks !== null && marks !== undefined ? `${marks} / ${t.maxMarks || 10}` : '--'}
                         </td>
                         <td className="py-2 px-3 text-center font-mono text-[10px] text-emerald-800 font-bold">
                           {isApproved ? 'Signed (Verified)' : '--'}
@@ -315,7 +315,7 @@ export default function DigitalObservationPdfModal({
                     {isApproved && (
                       <div className="text-right shrink-0">
                         <span className="text-xs font-mono font-extrabold text-emerald-800 bg-emerald-50 px-3 py-1 rounded border border-emerald-300 block">
-                          SCORE: {marks} / 10
+                          SCORE: {marks} / {t.maxMarks || 10}
                         </span>
                         <span className="text-[9px] text-emerald-700 font-mono mt-0.5 block">Approved & Signed</span>
                       </div>
@@ -387,49 +387,48 @@ export default function DigitalObservationPdfModal({
                       Institutional Faculty Evaluation & Grade Record
                     </span>
                     <span className="text-xs font-mono font-bold text-indigo-900">
-                      Maximum Marks: 10
+                      Maximum Marks: {t.maxMarks || 10}
                     </span>
                   </div>
 
                   {/* Rubric Breakdown Table */}
-                  <table className="w-full text-xs border border-zinc-300 text-left mb-3 bg-white">
-                    <thead className="bg-zinc-100 border-b border-zinc-300 text-[10px] font-bold uppercase text-zinc-700">
-                      <tr>
-                        <th className="py-1.5 px-3">Evaluation Component</th>
-                        <th className="py-1.5 px-3 text-center">Max</th>
-                        <th className="py-1.5 px-3 text-center">Awarded</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr className="border-b border-zinc-200">
-                        <td className="py-1 px-3">1. Aim & Problem Comprehension</td>
-                        <td className="py-1 px-3 text-center font-mono text-zinc-500">2.0</td>
-                        <td className="py-1 px-3 text-center font-mono font-bold text-indigo-900">{rubric.aim ?? 2}</td>
-                      </tr>
-                      <tr className="border-b border-zinc-200">
-                        <td className="py-1 px-3">2. Algorithm Formulation & Step-by-Step Logic</td>
-                        <td className="py-1 px-3 text-center font-mono text-zinc-500">3.0</td>
-                        <td className="py-1 px-3 text-center font-mono font-bold text-indigo-900">{rubric.algorithm ?? 3}</td>
-                      </tr>
-                      <tr className="border-b border-zinc-200">
-                        <td className="py-1 px-3">3. Source Code Compilation & Syntax Cleanliness</td>
-                        <td className="py-1 px-3 text-center font-mono text-zinc-500">2.0</td>
-                        <td className="py-1 px-3 text-center font-mono font-bold text-indigo-900">{rubric.compilation ?? 2}</td>
-                      </tr>
-                      <tr className="border-b border-zinc-200">
-                        <td className="py-1 px-3">4. Program Execution Correctness & Test Output</td>
-                        <td className="py-1 px-3 text-center font-mono text-zinc-500">3.0</td>
-                        <td className="py-1 px-3 text-center font-mono font-bold text-indigo-900">{rubric.execution ?? 3}</td>
-                      </tr>
-                      <tr className="bg-indigo-50/70 font-bold">
-                        <td className="py-1.5 px-3 text-indigo-950 uppercase">Total Marks Awarded (Institutional Score):</td>
-                        <td className="py-1.5 px-3 text-center font-mono text-indigo-950">10.0</td>
-                        <td className="py-1.5 px-3 text-center font-mono text-emerald-800 text-sm font-black">
-                          {isApproved && marks !== null ? marks : (rubric.total ?? 10)} / 10
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                  {(() => {
+                    const taskMax = Number(t.maxMarks) > 0 ? Number(t.maxMarks) : 10;
+                    const scale = taskMax / 10;
+                    const rows = [
+                      { label: '1. Aim & Problem Comprehension', max: +(2 * scale).toFixed(1), val: rubric.aim !== undefined ? +(rubric.aim * scale).toFixed(1) : +(2 * scale).toFixed(1) },
+                      { label: '2. Algorithm Formulation & Step-by-Step Logic', max: +(3 * scale).toFixed(1), val: rubric.algorithm !== undefined ? +(rubric.algorithm * scale).toFixed(1) : +(3 * scale).toFixed(1) },
+                      { label: '3. Source Code Compilation & Syntax Cleanliness', max: +(2 * scale).toFixed(1), val: rubric.compilation !== undefined ? +(rubric.compilation * scale).toFixed(1) : +(2 * scale).toFixed(1) },
+                      { label: '4. Program Execution Correctness & Test Output', max: +(3 * scale).toFixed(1), val: rubric.execution !== undefined ? +(rubric.execution * scale).toFixed(1) : +(3 * scale).toFixed(1) },
+                    ];
+                    return (
+                      <table className="w-full text-xs border border-zinc-300 text-left mb-3 bg-white">
+                        <thead className="bg-zinc-100 border-b border-zinc-300 text-[10px] font-bold uppercase text-zinc-700">
+                          <tr>
+                            <th className="py-1.5 px-3">Evaluation Component</th>
+                            <th className="py-1.5 px-3 text-center">Max</th>
+                            <th className="py-1.5 px-3 text-center">Awarded</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rows.map((r) => (
+                            <tr key={r.label} className="border-b border-zinc-200">
+                              <td className="py-1 px-3">{r.label}</td>
+                              <td className="py-1 px-3 text-center font-mono text-zinc-500">{r.max.toFixed(1)}</td>
+                              <td className="py-1 px-3 text-center font-mono font-bold text-indigo-900">{r.val}</td>
+                            </tr>
+                          ))}
+                          <tr className="bg-indigo-50/70 font-bold">
+                            <td className="py-1.5 px-3 text-indigo-950 uppercase">Total Marks Awarded (Institutional Score):</td>
+                            <td className="py-1.5 px-3 text-center font-mono text-indigo-950">{taskMax.toFixed(1)}</td>
+                            <td className="py-1.5 px-3 text-center font-mono text-emerald-800 text-sm font-black">
+                              {isApproved && marks !== null ? marks : (rubric.total !== undefined ? +(rubric.total * scale).toFixed(1) : taskMax)} / {taskMax}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    );
+                  })()}
 
                   {/* Remarks and Digital Signature Stamp */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">

@@ -23,6 +23,8 @@ import {
   Eraser,
   Save,
   Check,
+  Send,
+  ClipboardList,
 } from 'lucide-react';
 import { extractInteractivePrompts, reconstructTerminalSession } from '@/lib/compiler/terminalInteractive';
 
@@ -55,16 +57,19 @@ function inferLanguageFromFile(fileName) {
 function detectInputPrompts(code, language) {
   if (!code || typeof code !== 'string') return [];
   const lang = (language || '').toLowerCase();
-  const extracted = extractInteractivePrompts(code, lang);
+  const uncommented = lang === 'python'
+    ? code.replace(/#[^\n]*/g, '')
+    : code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const extracted = extractInteractivePrompts(uncommented, lang);
   if (extracted.length > 0) return extracted;
   const needsStdin =
-    (lang === 'python' && /\binput\s*\(/.test(code)) ||
-    (lang === 'c' && /\b(scanf|getchar|fgets|gets)\s*\(/.test(code)) ||
-    (lang === 'cpp' && (/\bcin\s*>>/.test(code) || /\bgetline\s*\(\s*cin/.test(code) || /\bscanf\s*\(/.test(code))) ||
-    (lang === 'java' && /\b(Scanner|BufferedReader|nextInt|nextDouble|nextLine|nextFloat|nextLong|readLine)\b/.test(code)) ||
-    (lang === 'go' && /\bfmt\.Scan/.test(code)) ||
-    (lang === 'rust' && /\bread_line\s*\(/.test(code)) ||
-    ((lang === 'javascript' || lang === 'typescript') && /\b(readline|readFileSync\s*\(\s*0|prompt\s*\()/.test(code));
+    (lang === 'python' && /\binput\s*\(/.test(uncommented)) ||
+    (lang === 'c' && /\b(scanf|getchar|fgets|gets)\s*\(/.test(uncommented)) ||
+    (lang === 'cpp' && (/\bcin\s*>>/.test(uncommented) || /\bgetline\s*\(\s*cin/.test(uncommented) || /\bscanf\s*\(/.test(uncommented))) ||
+    (lang === 'java' && /\b(Scanner|BufferedReader|nextInt|nextDouble|nextLine|nextFloat|nextLong|readLine)\b/.test(uncommented)) ||
+    (lang === 'go' && /\bfmt\.Scan/.test(uncommented)) ||
+    (lang === 'rust' && /\bread_line\s*\(/.test(uncommented)) ||
+    ((lang === 'javascript' || lang === 'typescript') && /\b(readline|readFileSync\s*\(\s*0|prompt\s*\()/.test(uncommented));
   return needsStdin ? ['Enter input value(s): '] : [];
 }
 
@@ -180,6 +185,11 @@ function CodeSpaceInner() {
 
   const [taskInfo, setTaskInfo] = useState(null);
   const [isInfoOpen, setIsInfoOpen] = useState(false);
+  const [isSubmitOpen, setIsSubmitOpen] = useState(false);
+  const [obsForm, setObsForm] = useState({ aim: '', algorithm: '', result: '' });
+  const [obsSubmitting, setObsSubmitting] = useState(false);
+  const [obsFeedback, setObsFeedback] = useState(null);
+  const [lastSuccessfulRun, setLastSuccessfulRun] = useState(null);
 
   const [stdinText, setStdinText] = useState('');
   const [terminalLines, setTerminalLines] = useState([]);
@@ -187,9 +197,16 @@ function CodeSpaceInner() {
   const [obsSavedMsg, setObsSavedMsg] = useState(null);
   const [isRunning, setIsRunning] = useState(false);
   const [lastExecMeta, setLastExecMeta] = useState(null);
+  const [interactiveSession, setInteractiveSession] = useState(null);
+  const [interactiveValue, setInteractiveValue] = useState('');
+  const [stdinHint, setStdinHint] = useState(null);
 
   const saveTimerRef = useRef(null);
   const terminalEndRef = useRef(null);
+  const stdinBoxRef = useRef(null);
+  const interactiveInputRef = useRef(null);
+  const elapsedSecondsRef = useRef(0);
+  const taskStartedAtRef = useRef(null);
   const activeFile = findFileById(fileSystem, activeFileId);
   const code = activeFile?.code ?? '';
 
@@ -260,33 +277,129 @@ function CodeSpaceInner() {
     }
   }, []);
 
-  useEffect(() => {
-    if (!taskId) {
+  const loadTaskDetails = async (targetTaskId) => {
+    if (!targetTaskId) {
       setTaskInfo(null);
       return;
     }
-    const userId = typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-id') : '';
-    fetch(`/api/student/tasks?studentId=${encodeURIComponent(userId || '')}`, { cache: 'no-store' })
-      .then(r => r.json())
-      .then(data => {
-        if (data?.success && Array.isArray(data.tasks)) {
-          const found = data.tasks.find(t => t.id === taskId);
-          if (found) {
-            setTaskInfo(found);
-            if (found.language) setSelectedLanguage(found.language.toLowerCase());
-            if (found.starterCode) {
-              setFileSystem(prev =>
-                updateFileInTree(prev, activeFileId, f => ({
-                  ...f,
-                  code: f.code?.trim() ? f.code : found.starterCode,
-                  language: (found.language || f.language).toLowerCase(),
-                }))
+    try {
+      const userId = typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-id') : '';
+      const r = await fetch(`/api/student/tasks?studentId=${encodeURIComponent(userId || '')}`, { cache: 'no-store' });
+      const data = await r.json();
+      if (data?.success && Array.isArray(data.tasks)) {
+        const found = data.tasks.find(t => t.id === targetTaskId);
+        if (found) {
+          setTaskInfo(found);
+          setObsForm({
+            aim: found.observation?.aim || found.aim || '',
+            algorithm: found.observation?.algorithm || '',
+            result: found.observation?.result || '',
+          });
+          if (found.observation?.programCode && found.observation?.executionOutput) {
+            setLastSuccessfulRun({
+              code: found.observation.programCode,
+              output: found.observation.executionOutput,
+              language: (found.language || 'c').toLowerCase(),
+              exitCode: 0,
+            });
+          }
+          try {
+            const rawReport = found.observation?.aiEvaluationReport;
+            const parsedReport = typeof rawReport === 'string' ? JSON.parse(rawReport) : rawReport;
+            const serverTracking = parsedReport?.timeTracking;
+            if (serverTracking && typeof serverTracking === 'object') {
+              const serverActive = Math.max(0, Math.round(Number(serverTracking.activeSeconds) || 0));
+              const nextActive = Math.max(elapsedSecondsRef.current, serverActive);
+              const localStartMs = taskStartedAtRef.current ? Date.parse(taskStartedAtRef.current) : Infinity;
+              const serverStartMs = serverTracking.startedAt ? Date.parse(serverTracking.startedAt) : Infinity;
+              const nextStartedAt = Number.isFinite(serverStartMs) && serverStartMs < localStartMs
+                ? serverTracking.startedAt
+                : (taskStartedAtRef.current || serverTracking.startedAt || new Date().toISOString());
+              elapsedSecondsRef.current = nextActive;
+              taskStartedAtRef.current = nextStartedAt;
+              localStorage.setItem(
+                `bvcec-task-timer-${userId || 'guest'}-${targetTaskId}`,
+                JSON.stringify({ startedAt: nextStartedAt, activeSeconds: nextActive })
               );
             }
+          } catch {}
+          if (found.language) setSelectedLanguage(found.language.toLowerCase());
+          if (found.starterCode) {
+            setFileSystem(prev =>
+              updateFileInTree(prev, activeFileId, f => ({
+                ...f,
+                code: f.code?.trim() ? f.code : found.starterCode,
+                language: (found.language || f.language).toLowerCase(),
+              }))
+            );
           }
         }
-      })
-      .catch(() => {});
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (!taskId) {
+      elapsedSecondsRef.current = 0;
+      taskStartedAtRef.current = null;
+      return;
+    }
+    const userId = typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-id') : null;
+    const key = `bvcec-task-timer-${userId || 'guest'}-${taskId}`;
+    let initialSeconds = 0;
+    let initialStartedAt = new Date().toISOString();
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      if (saved && typeof saved === 'object') {
+        if (Number.isFinite(Number(saved.activeSeconds)) && Number(saved.activeSeconds) > 0) {
+          initialSeconds = Math.round(Number(saved.activeSeconds));
+        }
+        if (saved.startedAt && !Number.isNaN(Date.parse(saved.startedAt))) {
+          initialStartedAt = saved.startedAt;
+        }
+      } else {
+        localStorage.setItem(key, JSON.stringify({ startedAt: initialStartedAt, activeSeconds: 0 }));
+      }
+    } catch {}
+    elapsedSecondsRef.current = initialSeconds;
+    taskStartedAtRef.current = initialStartedAt;
+  }, [taskId]);
+
+  useEffect(() => {
+    if (!taskId) return;
+    const obsStatus = taskInfo?.observation?.status;
+    if (obsStatus === 'APPROVED' || obsStatus === 'EVALUATED') return;
+    const userId = typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-id') : null;
+    const key = `bvcec-task-timer-${userId || 'guest'}-${taskId}`;
+    const persistTimer = () => {
+      if (!taskStartedAtRef.current) return;
+      try {
+        localStorage.setItem(key, JSON.stringify({
+          startedAt: taskStartedAtRef.current,
+          activeSeconds: elapsedSecondsRef.current,
+        }));
+      } catch {}
+    };
+    const interval = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      elapsedSecondsRef.current += 1;
+      if (elapsedSecondsRef.current % 5 === 0) persistTimer();
+    }, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') persistTimer();
+    };
+    window.addEventListener('beforeunload', persistTimer);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('beforeunload', persistTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      persistTimer();
+    };
+  }, [taskId, taskInfo?.observation?.status]);
+
+  useEffect(() => {
+    loadTaskDetails(taskId);
   }, [taskId]);
 
   useEffect(() => {
@@ -456,12 +569,50 @@ function CodeSpaceInner() {
     persistWorkspace(next, nextActive);
   };
 
-  const syncDigitalObservation = async (executedCode, finalOutput, lang) => {
+  const submitObservation = async ({ isDraft }) => {
     if (!taskId) return;
+    setObsFeedback(null);
+
+    const effectiveCode = lastSuccessfulRun?.code || code;
+    const effectiveOutput = lastSuccessfulRun?.output || '';
+    const effectiveLang = lastSuccessfulRun?.language || selectedLanguage;
+
+    if (!isDraft) {
+      if (!effectiveCode.trim()) {
+        setObsFeedback({ type: 'error', text: 'Write and execute your program before submitting.' });
+        return;
+      }
+      if (!effectiveOutput.trim()) {
+        setObsFeedback({ type: 'error', text: 'Run your program cleanly (0 errors) before submitting so output is captured.' });
+        return;
+      }
+      if (!obsForm.aim.trim()) {
+        setObsFeedback({ type: 'error', text: 'Please enter the Aim of the experiment.' });
+        return;
+      }
+      if (!obsForm.algorithm.trim()) {
+        setObsFeedback({ type: 'error', text: 'Please write the Algorithm / step-by-step logic.' });
+        return;
+      }
+      if (!obsForm.result.trim()) {
+        setObsFeedback({ type: 'error', text: 'Please enter the Result / conclusion.' });
+        return;
+      }
+    }
+
+    setObsSubmitting(true);
     try {
       const userId = typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-id') : '';
       const rollNumber = typeof window !== 'undefined' ? localStorage.getItem('nextgen-user-studentid') || '' : '';
       const email = typeof window !== 'undefined' ? localStorage.getItem('bvcec-user-email') || '' : '';
+      const activeSeconds = Math.max(0, Math.round(elapsedSecondsRef.current || 0));
+      const startedAtIso = taskStartedAtRef.current || new Date().toISOString();
+      try {
+        localStorage.setItem(
+          `bvcec-task-timer-${userId || 'guest'}-${taskId}`,
+          JSON.stringify({ startedAt: startedAtIso, activeSeconds })
+        );
+      } catch {}
       const res = await fetch('/api/student/observation', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -470,19 +621,43 @@ function CodeSpaceInner() {
           studentId: userId,
           rollNumber,
           email,
-          programCode: executedCode,
-          executionOutput: finalOutput,
-          executedCodeSnapshot: executedCode,
-          executedOutputSnapshot: finalOutput,
-          executedLanguage: lang,
+          aim: obsForm.aim,
+          algorithm: obsForm.algorithm,
+          result: obsForm.result,
+          programCode: effectiveCode,
+          executionOutput: effectiveOutput,
+          executedCodeSnapshot: effectiveCode,
+          executedOutputSnapshot: effectiveOutput,
+          executedLanguage: effectiveLang,
           executionStatus: 'SUCCESS',
           exitCode: 0,
-          isDraft: true,
+          isDraft,
+          timeSpentSeconds: activeSeconds,
+          startedAt: startedAtIso,
         }),
       });
       const json = await res.json();
-      if (res.ok && json.success) setObsSavedMsg('Execution saved to Digital Observation');
-    } catch {}
+      if (res.ok && json.success) {
+        setObsFeedback({
+          type: 'success',
+          text: isDraft
+            ? 'Draft saved privately! Write Aim, Algorithm & Result and click Submit to Faculty when ready.'
+            : (json.message || 'Lab task submitted to faculty successfully!'),
+        });
+        setObsSavedMsg(
+          isDraft
+            ? 'Draft saved — not submitted to faculty yet.'
+            : 'Submitted to faculty with Aim, Algorithm & Output!'
+        );
+        await loadTaskDetails(taskId);
+      } else {
+        setObsFeedback({ type: 'error', text: json.error || 'Could not save observation.' });
+      }
+    } catch (err) {
+      setObsFeedback({ type: 'error', text: err.message || 'Network error while saving observation.' });
+    } finally {
+      setObsSubmitting(false);
+    }
   };
 
   const executeWithStdin = async (stdinValue, promptPairs = []) => {
@@ -490,36 +665,63 @@ function CodeSpaceInner() {
     setExecState(null);
     setObsSavedMsg(null);
     setLastExecMeta(null);
+    setStdinHint(null);
+    setInteractiveSession(null);
+    setInteractiveValue('');
 
     try {
       const res = await fetch('/api/compile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ language: selectedLanguage, code, stdin: stdinValue, serverId: 'onlinecompiler', autoFallback: false }),
+        body: JSON.stringify({ language: selectedLanguage, code, stdin: stdinValue, serverId: 'default', autoFallback: true }),
       });
       const data = await res.json();
-      const stdout = data?.run?.stdout ?? data?.run?.output ?? '';
-      const stderr = data?.compile?.stderr || data?.run?.stderr || '';
+      const stdout = data?.run?.stdout ?? data?.stdout ?? '';
+      const compileStderr = data?.compile?.stderr || data?.compileError || '';
+      const runtimeStderr = data?.run?.stderr || '';
+      const stderr = compileStderr || runtimeStderr || '';
       const exitCode = data?.exitCode ?? (res.ok ? 0 : 1);
-      const hasError = !res.ok || exitCode !== 0 || Boolean(stderr && /error|syntax|exception|traceback|undefined|expected|failed|segmentation/i.test(stderr));
+      const hasError = !res.ok || data?.success === false || exitCode !== 0 || Boolean(compileStderr);
 
       const nextLines = [];
       if (hasError) {
         const location = extractErrorLocation(stderr);
-        const detail = stderr || data?.error || data?.status?.description || 'Execution failed with an unknown error.';
+        const detail = stderr || data?.error || data?.status?.description || data?.output || 'Execution failed with an unknown error.';
         setExecState({ ok: false, message: location ? `Error Occurred (${location})` : 'Error Occurred', location });
         nextLines.push({ type: 'errHeader', text: location ? `Error Occurred — Location: ${location}` : 'Error Occurred' });
         if (stdout) nextLines.push({ type: 'out', text: stdout });
         nextLines.push({ type: 'err', text: detail });
+
+        const needsMoreInput = /EOFError|NoSuchElementException|InputMismatchException|EOF when reading|invalid literal for int\(\) with base 10: ''|segmentation/i.test(detail)
+          || (!String(stdinValue || '').trim() && detectInputPrompts(code, selectedLanguage).length > 0);
+        if (needsMoreInput) {
+          setStdinHint('Your program expected runtime input (stdin). Enter each value on a new line in Input (stdin) above and click Execute Program.');
+        }
       } else {
         const reconstructed = promptPairs.length > 0 ? reconstructTerminalSession(stdout, promptPairs) : stdout;
         setExecState({ ok: true, message: 'Executed successfully — 0 errors' });
         nextLines.push({ type: 'out', text: reconstructed || '(Program finished with no output)' });
-        await syncDigitalObservation(code, reconstructed || stdout, selectedLanguage);
+        if (runtimeStderr.trim()) {
+          nextLines.push({ type: 'warn', text: runtimeStderr.trim() });
+        }
+        // Store execution snapshot locally — NEVER auto-submit to faculty until student adds Aim & Algorithm
+        setLastSuccessfulRun({
+          code,
+          output: reconstructed || stdout || '(Program finished with no output)',
+          language: selectedLanguage,
+          exitCode: 0,
+        });
+        if (taskId) {
+          setObsSavedMsg('Code executed — click "Aim & Algorithm / Submit" above to write and submit.');
+        }
       }
 
       setTerminalLines(nextLines);
-      setLastExecMeta({ exitCode, time: data?.executionTime || `${data?.executionTimeMs || 0}ms` });
+      setLastExecMeta({
+        exitCode,
+        time: data?.executionTime || `${data?.executionTimeMs || 0}ms`,
+        engine: data?.engineDetail || data?.usedServerName || '',
+      });
     } catch (err) {
       setExecState({ ok: false, message: 'Error Occurred' });
       setTerminalLines([{ type: 'errHeader', text: 'Error Occurred' }, { type: 'err', text: err.message || 'Network error while executing code.' }]);
@@ -538,7 +740,60 @@ function CodeSpaceInner() {
     setExecState(null);
     setObsSavedMsg(null);
     setLastExecMeta(null);
+    setStdinHint(null);
+
+    if (!stdinText.trim()) {
+      const prompts = detectInputPrompts(code, selectedLanguage);
+      if (prompts.length > 0) {
+        setInteractiveSession({ prompts, answers: [] });
+        setInteractiveValue('');
+        setTerminalLines([{ type: 'info', text: 'Interactive Runtime Input — enter values below (press Enter after each value; press Enter on a blank line or click Run to execute).' }]);
+        setTimeout(() => interactiveInputRef.current?.focus(), 40);
+        return;
+      }
+    }
+
     await executeWithStdin(stdinText, []);
+  };
+
+  const submitInteractiveValues = async (answersToRun, promptsToUse) => {
+    const combinedStdin = answersToRun.join('\n') + (answersToRun.length > 0 ? '\n' : '');
+    const pairs = answersToRun.map((ans, idx) => ({
+      prompt: promptsToUse[idx] || '',
+      answer: ans,
+    }));
+    if (combinedStdin.trim()) {
+      setStdinText(answersToRun.join('\n'));
+    }
+    await executeWithStdin(combinedStdin, pairs);
+  };
+
+  const handleInteractiveKeyDown = async (e) => {
+    if (!interactiveSession) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      const nextAnswers = interactiveValue.trim() !== ''
+        ? [...interactiveSession.answers, interactiveValue]
+        : interactiveSession.answers;
+      await submitInteractiveValues(nextAnswers, interactiveSession.prompts);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (interactiveValue === '' && interactiveSession.answers.length > 0) {
+        await submitInteractiveValues(interactiveSession.answers, interactiveSession.prompts);
+        return;
+      }
+      if (interactiveValue === '') return;
+
+      const idx = interactiveSession.answers.length;
+      const promptLabel = interactiveSession.prompts[idx] || `Input #${idx + 1}: `;
+      const nextAnswers = [...interactiveSession.answers, interactiveValue];
+      setInteractiveSession({ ...interactiveSession, answers: nextAnswers });
+      setTerminalLines(prev => [...prev, { type: 'promptEcho', text: `${promptLabel.trimEnd()} ${interactiveValue}` }]);
+      setInteractiveValue('');
+      setTimeout(() => terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 20);
+    }
   };
 
   const renderTree = (nodes, depth = 0) =>
@@ -623,6 +878,25 @@ function CodeSpaceInner() {
           </button>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {taskInfo && (
+            <button
+              type="button"
+              onClick={() => { setObsFeedback(null); setIsSubmitOpen(true); }}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/40 text-[11px] font-bold text-white cursor-pointer"
+              title="Write Aim, Algorithm & Result and submit lab task to faculty"
+            >
+              <ClipboardList className="w-3 h-3" />
+              <span>
+                {taskInfo.observation?.status === 'SUBMITTED_FOR_EVALUATION' || taskInfo.observation?.status === 'RESUBMITTED'
+                  ? 'Submitted (Edit)'
+                  : taskInfo.observation?.status === 'APPROVED' || taskInfo.observation?.status === 'EVALUATED'
+                    ? 'Approved'
+                    : taskInfo.observation?.status === 'CORRECTION_REQUIRED'
+                      ? 'Fix & Resubmit'
+                      : 'Aim & Algorithm / Submit'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => flushSaveNow(fileSystem, activeFileId)}
@@ -704,6 +978,7 @@ function CodeSpaceInner() {
               <span className="text-[10px] text-zinc-500">Enter before Execute</span>
             </div>
             <textarea
+              ref={stdinBoxRef}
               rows={4}
               value={stdinText}
               onChange={(e) => setStdinText(e.target.value)}
@@ -713,31 +988,227 @@ function CodeSpaceInner() {
           </div>
 
           <div className="flex-1 min-h-0 flex flex-col p-2.5 space-y-1.5 overflow-hidden">
-            <div className="flex items-center justify-between shrink-0">
+            <div className="flex items-center justify-between gap-2 shrink-0">
               <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Terminal / Output</span>
-              <div className="flex items-center gap-2">
-                {lastExecMeta && <span className="text-[10px] font-mono text-zinc-500">exit {lastExecMeta.exitCode} • {lastExecMeta.time}</span>}
-                <button type="button" onClick={() => { setTerminalLines([]); setExecState(null); setObsSavedMsg(null); setLastExecMeta(null); }} className="text-zinc-500 hover:text-zinc-200 p-0.5 cursor-pointer" title="Clear terminal">
+              <div className="flex items-center gap-2 min-w-0">
+                {lastExecMeta && (
+                  <span className="text-[10px] font-mono text-zinc-500 truncate max-w-[230px]" title={lastExecMeta.engine}>
+                    exit {lastExecMeta.exitCode} • {lastExecMeta.time}{lastExecMeta.engine ? ` • ${lastExecMeta.engine}` : ''}
+                  </span>
+                )}
+                <button type="button" onClick={() => { setTerminalLines([]); setExecState(null); setObsSavedMsg(null); setLastExecMeta(null); setInteractiveSession(null); setInteractiveValue(''); setStdinHint(null); }} className="text-zinc-500 hover:text-zinc-200 p-0.5 cursor-pointer shrink-0" title="Clear terminal">
                   <Eraser className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto rounded-lg bg-zinc-950 border border-zinc-800 p-3 font-mono text-[12px] whitespace-pre-wrap break-words">
-              {terminalLines.length === 0 && !isRunning && (
-                <span className="text-zinc-600">Enter any required input above and click Execute Program.</span>
+            <div className="flex-1 min-h-0 overflow-y-auto rounded-lg bg-zinc-950 border border-zinc-800 p-3 font-mono text-[12px] whitespace-pre-wrap break-words space-y-1">
+              {terminalLines.length === 0 && !isRunning && !interactiveSession && (
+                <span className="text-zinc-600">Enter any required input above or click Execute Program to enter runtime values interactively.</span>
               )}
               {terminalLines.map((line, idx) => {
                 if (line.type === 'errHeader') return <div key={idx} className="text-rose-300 font-bold mb-1">{line.text}</div>;
                 if (line.type === 'err') return <div key={idx} className="text-rose-400">{line.text}</div>;
+                if (line.type === 'warn') return <div key={idx} className="text-amber-300 mt-1">{line.text}</div>;
+                if (line.type === 'info') return <div key={idx} className="text-sky-300 text-[11px] mb-1">{line.text}</div>;
+                if (line.type === 'promptEcho') return <div key={idx} className="text-zinc-200">{line.text}</div>;
                 return <div key={idx} className="text-emerald-300">{line.text}</div>;
               })}
+
+              {interactiveSession && !isRunning && (
+                <div className="mt-2 pt-2 border-t border-zinc-800/80 space-y-2">
+                  <div className="text-[11px] text-amber-300">
+                    {interactiveSession.prompts[interactiveSession.answers.length] || `Additional value #${interactiveSession.answers.length + 1} (or press Enter / Run):`}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-emerald-400 shrink-0">&gt;</span>
+                    <input
+                      ref={interactiveInputRef}
+                      type="text"
+                      value={interactiveValue}
+                      onChange={(e) => setInteractiveValue(e.target.value)}
+                      onKeyDown={handleInteractiveKeyDown}
+                      placeholder={interactiveSession.answers.length === 0 ? 'Type value & press Enter' : 'Another value, or blank + Enter to run'}
+                      className="flex-1 min-w-0 bg-zinc-900 border border-emerald-500/40 rounded px-2 py-1 text-[12px] font-mono text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-400"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextAnswers = interactiveValue.trim() !== ''
+                          ? [...interactiveSession.answers, interactiveValue]
+                          : interactiveSession.answers;
+                        submitInteractiveValues(nextAnswers, interactiveSession.prompts);
+                      }}
+                      className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-sans font-bold text-white cursor-pointer"
+                    >
+                      Run Program ({interactiveSession.answers.length + (interactiveValue.trim() !== '' ? 1 : 0)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => executeWithStdin('', [])}
+                      className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-[11px] font-sans text-zinc-200 cursor-pointer"
+                    >
+                      Run Without Input
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setInteractiveSession(null); setInteractiveValue(''); }}
+                      className="px-2 py-1 rounded text-[11px] font-sans text-zinc-400 hover:text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {stdinHint && !isRunning && (
+                <div className="mt-2 p-2 rounded bg-amber-950/40 border border-amber-500/30 text-amber-200 font-sans text-[11px] flex flex-col gap-1.5">
+                  <span>{stdinHint}</span>
+                  <button
+                    type="button"
+                    onClick={() => stdinBoxRef.current?.focus()}
+                    className="self-start text-[11px] font-semibold underline text-amber-300 hover:text-white cursor-pointer"
+                  >
+                    Focus Input (stdin)
+                  </button>
+                </div>
+              )}
+
               {isRunning && <div className="text-zinc-500 mt-1">Executing program...</div>}
               <div ref={terminalEndRef} />
             </div>
           </div>
         </aside>
       </div>
+
+      {isSubmitOpen && taskInfo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
+          onClick={(e) => { if (e.target === e.currentTarget) setIsSubmitOpen(false); }}
+        >
+          <div className="w-full max-w-2xl rounded-2xl bg-[#11131a] border border-emerald-500/35 p-5 sm:p-6 space-y-4 text-[12px] max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-zinc-800 pb-3 gap-3">
+              <div>
+                <h3 className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                  <ClipboardList className="w-4 h-4 text-emerald-400" />
+                  Submit Digital Lab Observation
+                </h3>
+                <p className="text-[11px] text-zinc-400 mt-0.5">
+                  Exp {taskInfo.experimentNumber}: {taskInfo.title} • {taskInfo.subject} • Faculty: {taskInfo.facultyName}
+                </p>
+              </div>
+              <button type="button" onClick={() => setIsSubmitOpen(false)} className="text-zinc-400 hover:text-white cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {taskInfo.observation?.facultyRemarks && (
+              <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/35 text-amber-200 text-[11px]">
+                <strong className="block mb-0.5">Faculty Feedback:</strong>
+                <span>{taskInfo.observation.facultyRemarks}</span>
+              </div>
+            )}
+
+            {obsFeedback && (
+              <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                obsFeedback.type === 'success'
+                  ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                  : 'bg-rose-950/40 border-rose-500/40 text-rose-300'
+              }`}>
+                {obsFeedback.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+                <span>{obsFeedback.text}</span>
+              </div>
+            )}
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-300 mb-1">
+                  Aim of the Experiment *
+                </label>
+                <textarea
+                  rows={2}
+                  value={obsForm.aim}
+                  onChange={(e) => setObsForm(p => ({ ...p, aim: e.target.value }))}
+                  placeholder="Write the aim / objective of this lab program..."
+                  className="w-full rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500/60 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-300 mb-1">
+                  Algorithm (Step-by-Step) *
+                </label>
+                <textarea
+                  rows={5}
+                  value={obsForm.algorithm}
+                  onChange={(e) => setObsForm(p => ({ ...p, algorithm: e.target.value }))}
+                  placeholder={"Step 1: Start\nStep 2: Read input values\nStep 3: Perform computation\nStep 4: Display result\nStep 5: Stop"}
+                  className="w-full rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500/60 px-3 py-2 text-xs font-mono text-zinc-100 placeholder-zinc-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-300 mb-1">
+                  Result / Conclusion *
+                </label>
+                <textarea
+                  rows={2}
+                  value={obsForm.result}
+                  onChange={(e) => setObsForm(p => ({ ...p, result: e.target.value }))}
+                  placeholder="e.g. The program was compiled and executed successfully and the expected output was verified."
+                  className="w-full rounded-xl bg-zinc-950 border border-zinc-800 focus:border-emerald-500/60 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
+                  <p className="text-[10px] font-bold uppercase text-zinc-400 mb-1">Captured Code Snapshot</p>
+                  <pre className="text-[11px] font-mono text-zinc-300 max-h-24 overflow-y-auto whitespace-pre-wrap break-words">
+                    {(lastSuccessfulRun?.code || code || '').slice(0, 500) || 'No code yet.'}
+                  </pre>
+                </div>
+                <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-2.5">
+                  <p className="text-[10px] font-bold uppercase text-zinc-400 mb-1">Verified Execution Output</p>
+                  {lastSuccessfulRun?.output ? (
+                    <pre className="text-[11px] font-mono text-emerald-300 max-h-24 overflow-y-auto whitespace-pre-wrap break-words">
+                      {lastSuccessfulRun.output}
+                    </pre>
+                  ) : (
+                    <p className="text-[11px] text-amber-300">Execute your program cleanly first so output is captured.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-zinc-800">
+              <span className="text-[10px] font-mono text-zinc-500">
+                Running code never auto-submits — submit here when Aim &amp; Algorithm are complete.
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={obsSubmitting}
+                  onClick={() => submitObservation({ isDraft: true })}
+                  className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-semibold text-zinc-200 disabled:opacity-50 cursor-pointer"
+                >
+                  Save Draft
+                </button>
+                <button
+                  type="button"
+                  disabled={obsSubmitting}
+                  onClick={() => submitObservation({ isDraft: false })}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {obsSubmitting ? 'Submitting...' : 'Submit to Faculty'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {isInfoOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">

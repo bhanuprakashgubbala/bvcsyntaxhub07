@@ -113,7 +113,9 @@ export async function POST(req) {
       executionStatus = 'SUCCESS',
       exitCode = 0,
       isDraft = false,
-      aiAssistanceDisclosure = null
+      aiAssistanceDisclosure = null,
+      timeSpentSeconds = 0,
+      startedAt = null
     } = body;
 
     if (!taskId) {
@@ -304,7 +306,6 @@ export async function POST(req) {
 
     if (!isDraft && aiEvaluation) {
       observationData.aiRecommendedMarks = aiEvaluation.totalMarks;
-      observationData.aiEvaluationReport = JSON.stringify(aiEvaluation);
       observationData.submittedAt = new Date();
       // Initially faculty status is review pending unless already approved
       if (existing?.status !== 'APPROVED') {
@@ -312,15 +313,49 @@ export async function POST(req) {
       }
     }
 
-    if (aiAssistanceDisclosure) {
+    // Merge existing report metadata (AI evaluation, AI disclosure, and task time tracking)
+    let prevReportObj = {};
+    if (existing?.aiEvaluationReport) {
       try {
-        const reportObj = observationData.aiEvaluationReport ? JSON.parse(observationData.aiEvaluationReport) : (aiEvaluation || {});
-        reportObj.aiAssistance = aiAssistanceDisclosure;
-        observationData.aiEvaluationReport = JSON.stringify(reportObj);
-      } catch (e) {
-        observationData.aiEvaluationReport = JSON.stringify({ aiAssistance: aiAssistanceDisclosure });
-      }
+        const parsed = JSON.parse(existing.aiEvaluationReport);
+        if (parsed && typeof parsed === 'object') prevReportObj = parsed;
+      } catch (e) {}
     }
+
+    const prevTracking = prevReportObj?.timeTracking && typeof prevReportObj.timeTracking === 'object'
+      ? prevReportObj.timeTracking
+      : {};
+    const prevActiveSeconds = Math.max(0, Math.round(Number(prevTracking.activeSeconds) || 0));
+    const incomingActiveSeconds = Math.max(0, Math.round(Number(timeSpentSeconds) || 0));
+    const finalActiveSeconds = Math.max(prevActiveSeconds, incomingActiveSeconds);
+    const parsedIncomingStart = startedAt && !Number.isNaN(Date.parse(startedAt)) ? new Date(startedAt) : null;
+    const parsedPrevStart = prevTracking.startedAt && !Number.isNaN(Date.parse(prevTracking.startedAt)) ? new Date(prevTracking.startedAt) : null;
+    const finalStartedAtDate = (parsedPrevStart && parsedIncomingStart)
+      ? (parsedPrevStart <= parsedIncomingStart ? parsedPrevStart : parsedIncomingStart)
+      : (parsedPrevStart || parsedIncomingStart || existing?.submittedAt || now);
+    const finalStartedAt = new Date(finalStartedAtDate).toISOString();
+    const submittedIso = now.toISOString();
+    const totalElapsedSeconds = Math.max(
+      finalActiveSeconds,
+      Math.max(0, Math.round((now.getTime() - new Date(finalStartedAt).getTime()) / 1000))
+    );
+
+    const timeTracking = {
+      activeSeconds: finalActiveSeconds,
+      startedAt: finalStartedAt,
+      submittedAt: isDraft ? (prevTracking.submittedAt || null) : submittedIso,
+      totalElapsedSeconds
+    };
+
+    const mergedReportObj = !isDraft && aiEvaluation
+      ? { ...aiEvaluation, ...(prevReportObj.aiAssistance ? { aiAssistance: prevReportObj.aiAssistance } : {}) }
+      : { ...prevReportObj };
+
+    mergedReportObj.timeTracking = timeTracking;
+    if (aiAssistanceDisclosure) {
+      mergedReportObj.aiAssistance = aiAssistanceDisclosure;
+    }
+    observationData.aiEvaluationReport = JSON.stringify(mergedReportObj);
 
     // Resolve Assigned Faculty if task.facultyId is not directly set
     let assignedFacultyId = task.facultyId;

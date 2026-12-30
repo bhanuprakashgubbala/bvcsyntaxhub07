@@ -82,7 +82,7 @@ export async function POST(req) {
     // Toggle action for direct 1-click checkbox allocation
     if (action === 'toggle' && sectionId) {
       const existing = await db.facultyAllocation.findFirst({
-        where: { facultyId, subjectId, sectionId, academicYear }
+        where: { facultyId, subjectId, sectionId, isActive: true }
       });
 
       if (existing) {
@@ -94,8 +94,10 @@ export async function POST(req) {
           message: 'Section allocation removed'
         });
       } else {
+        const targetSection = await db.section.findUnique({ where: { id: sectionId } });
+        const resolvedYear = targetSection?.academicYear || academicYear;
         const created = await db.facultyAllocation.create({
-          data: { facultyId, subjectId, sectionId, academicYear },
+          data: { facultyId, subjectId, sectionId, academicYear: resolvedYear },
           include: { faculty: true, subject: true, section: true }
         });
         return NextResponse.json({

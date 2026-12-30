@@ -299,7 +299,7 @@ export default function StudentTasksPage() {
                       <td className="py-3.5 px-4 font-mono">
                         {isApproved && marks !== null && marks !== undefined ? (
                           <span className="text-emerald-400 font-bold text-sm">
-                            {marks} / 10
+                            {marks} / {t.maxMarks || 10}
                           </span>
                         ) : isPending && obs?.aiRecommendedMarks !== null && obs?.aiRecommendedMarks !== undefined ? (
                           <span className="text-xs text-violet-300 font-mono" title="AI provisional recommendation">

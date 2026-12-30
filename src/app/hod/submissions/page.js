@@ -88,9 +88,17 @@ export default function HodSubmissionsPage() {
   const uniqueFaculties = ['ALL', ...Array.from(new Set(observations.map(o => o.faculty?.fullName).filter(Boolean)))];
 
   // Parse AI evaluation report safely
-  const parsedAiReport = activeModalObs?.aiEvaluationReport 
-    ? (typeof activeModalObs.aiEvaluationReport === 'string' ? JSON.parse(activeModalObs.aiEvaluationReport) : activeModalObs.aiEvaluationReport)
-    : null;
+  const parsedAiReport = (() => {
+    if (!activeModalObs?.aiEvaluationReport) return null;
+    try {
+      const parsed = typeof activeModalObs.aiEvaluationReport === 'string'
+        ? JSON.parse(activeModalObs.aiEvaluationReport)
+        : activeModalObs.aiEvaluationReport;
+      return parsed && ((parsed.totalMarks !== undefined && parsed.totalMarks !== null) || parsed.criteria) ? parsed : null;
+    } catch {
+      return null;
+    }
+  })();
 
   return (
     <div className="space-y-6">
@@ -191,7 +199,7 @@ export default function HodSubmissionsPage() {
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-bold text-white truncate">{f.facultyName}</span>
                   <span className="text-xs font-mono font-bold text-emerald-400 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20">
-                    Avg: {f.averageMarks}/10
+                    Avg: {f.averageMarks}
                   </span>
                 </div>
                 <div className="grid grid-cols-3 gap-1 text-center text-xs pt-1">
@@ -369,7 +377,7 @@ export default function HodSubmissionsPage() {
                       </td>
                       <td className="py-3 px-4 font-mono font-bold">
                         {marks !== null && marks !== undefined ? (
-                          <span className="text-emerald-400">{marks} / 10</span>
+                          <span className="text-emerald-400">{marks} / {obs.task?.maxMarks || 10}</span>
                         ) : (
                           <span className="text-zinc-500 text-xs italic">Pending</span>
                         )}
@@ -440,7 +448,10 @@ export default function HodSubmissionsPage() {
               <div>
                 <span className="text-zinc-500 block">Marks Awarded:</span>
                 <span className="font-bold text-emerald-400 font-mono text-sm">
-                  {activeModalObs.facultyFinalMarks ?? activeModalObs.marksAwarded !== null ? `${activeModalObs.facultyFinalMarks ?? activeModalObs.marksAwarded} / 10` : 'Pending'}
+                  {(activeModalObs.facultyFinalMarks ?? activeModalObs.marksAwarded) !== null &&
+                  (activeModalObs.facultyFinalMarks ?? activeModalObs.marksAwarded) !== undefined
+                    ? `${activeModalObs.facultyFinalMarks ?? activeModalObs.marksAwarded} / ${activeModalObs.task?.maxMarks || 10}`
+                    : 'Pending'}
                 </span>
               </div>
               <div>

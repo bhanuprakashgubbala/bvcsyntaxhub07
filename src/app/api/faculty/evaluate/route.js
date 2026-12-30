@@ -29,19 +29,35 @@ export async function POST(req) {
       return NextResponse.json({ success: false, error: 'Observation not found' }, { status: 404 });
     }
 
-    // Determine final status & strictly numeric marks (prevent string concatenation like "20" + "20" = "2020")
-    const maxMarks = Number(obs.task?.maxMarks ?? 20);
+    // Determine task maximum marks and strictly numeric awarded marks
+    const maxMarks = Number(obs.task?.maxMarks) > 0
+      ? Number(obs.task.maxMarks)
+      : (Number(marksBreakdown?.maxTotal) > 0 ? Number(marksBreakdown.maxTotal) : 20);
     let finalStatus = 'APPROVED';
     let finalMarks = 0;
 
-    if (marksBreakdown && typeof marksBreakdown === 'object' && !Array.isArray(marksBreakdown)) {
-      const sum = Object.values(marksBreakdown).reduce((acc, v) => acc + (Number(v) || 0), 0);
-      if (!Number.isFinite(sum) || sum < 0) {
-        return NextResponse.json({ success: false, error: 'Invalid marks breakdown values.' }, { status: 400 });
+    const sumNumericRecord = (record) =>
+      Object.entries(record).reduce((acc, [key, val]) => {
+        if (key === 'total' || key === 'maxTotal' || key === 'percentage') return acc;
+        if (val !== null && val !== undefined && typeof val !== 'object') {
+          const num = Number(val);
+          if (Number.isFinite(num)) return acc + num;
+        }
+        return acc;
+      }, 0);
+
+    if (action === 'REJECTED') {
+      finalMarks = 0;
+    } else if (marksAwarded !== undefined && marksAwarded !== null && marksAwarded !== '' && Number.isFinite(Number(marksAwarded))) {
+      finalMarks = Number(Number(marksAwarded).toFixed(2));
+    } else if (marksBreakdown && typeof marksBreakdown === 'object' && !Array.isArray(marksBreakdown)) {
+      if (marksBreakdown.categoryScores && typeof marksBreakdown.categoryScores === 'object' && !Array.isArray(marksBreakdown.categoryScores)) {
+        finalMarks = Number(sumNumericRecord(marksBreakdown.categoryScores).toFixed(2));
+      } else if (Array.isArray(marksBreakdown.categories)) {
+        finalMarks = Number(marksBreakdown.categories.reduce((acc, c) => acc + (Number(c?.score) || 0), 0).toFixed(2));
+      } else {
+        finalMarks = Number(sumNumericRecord(marksBreakdown).toFixed(2));
       }
-      finalMarks = Number(sum.toFixed(2));
-    } else if (marksAwarded !== undefined && marksAwarded !== null && marksAwarded !== '') {
-      finalMarks = Number(marksAwarded);
     } else {
       finalMarks = Number(obs.aiRecommendedMarks || 0);
     }
@@ -49,7 +65,9 @@ export async function POST(req) {
     if (!Number.isFinite(finalMarks) || finalMarks < 0) {
       return NextResponse.json({ success: false, error: 'Marks cannot be negative or invalid.' }, { status: 400 });
     }
-    if (action !== 'REJECTED' && finalMarks > maxMarks) {
+    if (action === 'CORRECTION_REQUIRED') {
+      finalMarks = Math.min(finalMarks, maxMarks);
+    } else if (action !== 'REJECTED' && finalMarks > maxMarks) {
       return NextResponse.json({ success: false, error: `Awarded marks (${finalMarks}) cannot exceed maximum marks (${maxMarks}).` }, { status: 400 });
     }
 
@@ -141,12 +159,15 @@ export async function POST(req) {
       }
     }).catch(err => console.error("Error creating observation history:", err));
 
-    // Update student totalPoints if approved with marks
-    if (finalStatus === 'APPROVED' && finalMarks > 0) {
+    // Update student totalPoints by delta so re-evaluations never double-count points
+    const prevAwarded = obs.status === 'APPROVED' ? Math.round(obs.facultyFinalMarks ?? obs.marksAwarded ?? 0) : 0;
+    const nextAwarded = finalStatus === 'APPROVED' ? Math.round(finalMarks) : 0;
+    const pointsDelta = nextAwarded - prevAwarded;
+    if (pointsDelta !== 0) {
       await db.user.update({
         where: { id: obs.studentId },
         data: {
-          totalPoints: { increment: Math.round(finalMarks) }
+          totalPoints: { increment: pointsDelta }
         }
       }).catch(() => {});
     }
@@ -158,7 +179,7 @@ export async function POST(req) {
           userId: validFacultyId,
           role: 'FACULTY',
           action: `OBSERVATION_${action}`,
-          details: `Faculty ${action} observation for ${obs.student?.fullName} (Exp ${obs.experimentNumber}). Marks: ${finalMarks}/10. Remarks: ${finalRemarks}`
+          details: `Faculty ${action} observation for ${obs.student?.fullName} (Exp ${obs.experimentNumber}). Marks: ${finalMarks}/${maxMarks}. Remarks: ${finalRemarks}`
         }
       }).catch(() => {});
     }

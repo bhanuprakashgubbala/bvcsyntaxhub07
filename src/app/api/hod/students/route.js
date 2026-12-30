@@ -42,67 +42,73 @@ export async function GET(req) {
       role: 'STUDENT',
       ...(departmentOnly ? { sectionId: { not: null } } : {}),
       ...(sectionId && sectionId !== 'ALL' ? { sectionId } : {}),
-      ...(branch && branch !== 'ALL' ? {
-        OR: [
-          { department: { contains: branch, mode: 'insensitive' } },
-          { section: { name: { contains: branch, mode: 'insensitive' } } },
-        ],
-      } : {}),
-      ...(academicYear && academicYear !== 'ALL' ? {
-        OR: [
-          { batchYear: { contains: academicYear, mode: 'insensitive' } },
-          { section: { yearOfStudy: academicYear } },
-          { section: { name: { startsWith: academicYear } } },
-        ],
-      } : {}),
       ...(accountStatusFilter && accountStatusFilter !== 'ALL' ? { accountStatus: accountStatusFilter } : {}),
-      ...(search ? {
-        OR: [
-          { rollNumber: { contains: search, mode: 'insensitive' } },
-          { studentId: { contains: search, mode: 'insensitive' } },
-          { fullName: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
-        ],
-      } : {}),
     };
 
-    const [total, rawStudents] = await Promise.all([
-      db.user.count({ where }),
-      db.user.findMany({
-        where,
-        select: {
-          id: true,
-          fullName: true,
-          email: true,
-          rollNumber: true,
-          studentId: true,
-          department: true,
-          batchYear: true,
-          phone: true,
-          sectionId: true,
-          accountStatus: true,
-          mustChangePassword: true,
-          createdAt: true,
-          workspaceData: true,
-          section: {
-            select: {
-              id: true,
-              name: true,
-              academicYear: true,
-              yearOfStudy: true,
-              semester: true,
-              department: { select: { code: true, name: true } },
-            },
-          },
-          _count: {
-            select: { observations: true, submissions: true },
+    const rawStudentsAll = await db.user.findMany({
+      where,
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        rollNumber: true,
+        studentId: true,
+        department: true,
+        batchYear: true,
+        phone: true,
+        sectionId: true,
+        accountStatus: true,
+        mustChangePassword: true,
+        createdAt: true,
+        workspaceData: true,
+        section: {
+          select: {
+            id: true,
+            name: true,
+            academicYear: true,
+            yearOfStudy: true,
+            semester: true,
+            department: { select: { code: true, name: true } },
           },
         },
-        orderBy: [{ createdAt: 'desc' }, { rollNumber: 'asc' }],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-    ]);
+        _count: {
+          select: { observations: true, submissions: true },
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }, { rollNumber: 'asc' }],
+    });
+
+    // Cross-DB (SQLite + PostgreSQL) case-insensitive filtering
+    const branchLower = branch && branch !== 'ALL' ? branch.toLowerCase() : '';
+    const yearLower = academicYear && academicYear !== 'ALL' ? academicYear.toLowerCase() : '';
+    const searchLower = search ? search.toLowerCase() : '';
+
+    const filteredStudents = rawStudentsAll.filter(st => {
+      if (branchLower) {
+        const deptStr = (st.department || '').toLowerCase();
+        const secName = (st.section?.name || '').toLowerCase();
+        if (!deptStr.includes(branchLower) && !secName.includes(branchLower)) return false;
+      }
+      if (yearLower) {
+        const batch = (st.batchYear || '').toLowerCase();
+        const yos = (st.section?.yearOfStudy || '').toLowerCase();
+        const secName = (st.section?.name || '').toLowerCase();
+        if (!batch.includes(yearLower) && yos !== yearLower && !secName.startsWith(yearLower)) return false;
+      }
+      if (searchLower) {
+        const haystack = [
+          st.rollNumber || '',
+          st.studentId || '',
+          st.fullName || '',
+          st.email || '',
+        ].join(' ').toLowerCase();
+        if (!haystack.includes(searchLower)) return false;
+      }
+      return true;
+    });
+
+    const total = filteredStudents.length;
+    const rawStudents = filteredStudents.slice((page - 1) * limit, (page - 1) * limit + limit);
 
     const students = rawStudents.map(st => {
       const ws = parseWs(st.workspaceData);

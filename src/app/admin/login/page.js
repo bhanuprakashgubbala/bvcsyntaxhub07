@@ -2,21 +2,22 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { 
-  ShieldCheck, 
-  Lock, 
-  Mail, 
-  KeyRound, 
-  ArrowRight, 
-  AlertCircle, 
-  Eye, 
-  EyeOff, 
-  Sparkles,
+import {
+  ShieldCheck,
+  Lock,
+  Mail,
+  KeyRound,
+  ArrowRight,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  ChevronLeft,
   Server,
   Terminal,
-  ChevronLeft
+  RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
+import AtlasLogo from "@/components/atlas/AtlasLogo";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -34,7 +35,7 @@ export default function AdminLoginPage() {
     setError(null);
 
     try {
-      const payload = authMode === "credentials" 
+      const payload = authMode === "credentials"
         ? { email, password }
         : { masterKey };
 
@@ -61,68 +62,115 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07080B] flex items-center justify-center p-4 relative overflow-hidden font-sans selection:bg-amber-500/30 selection:text-white">
-      {/* Ambient background glows */}
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-amber-500/10 rounded-full blur-[120px] pointer-events-none"></div>
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-violet-500/10 rounded-full blur-[120px] pointer-events-none"></div>
+    <div className="min-h-screen w-full bg-[#0B1014] text-white font-sans grid grid-cols-1 lg:grid-cols-12 relative overflow-hidden">
+      {/* LEFT 7 COLS: Atmospheric Admin Security Anchor */}
+      <div className="hidden lg:flex lg:col-span-7 relative flex-col justify-between p-10 xl:p-14 overflow-hidden">
+        <img
+          src="/showcase/visualizer.jpg"
+          alt="Root Console Environment"
+          className="absolute inset-0 w-full h-full object-cover object-center"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, rgba(8,13,17,0.68) 0%, rgba(8,13,17,0.34) 45%, rgba(8,13,17,0.92) 100%)",
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(8,13,17,0.45) 0%, transparent 55%, rgba(11,16,20,0.95) 100%)",
+          }}
+        />
 
-      {/* Return to Student Link */}
-      <Link 
-        href="/login" 
-        className="absolute top-6 left-6 flex items-center gap-2 text-xs font-semibold text-zinc-400 hover:text-white p-2 rounded-xl bg-zinc-900/60 border border-zinc-800 transition-colors z-20"
-      >
-        <ChevronLeft className="w-4 h-4" />
-        <span>Return to Student Portal</span>
-      </Link>
-
-      <div className="relative z-10 w-full max-w-md animate-in fade-in duration-300">
-        {/* Header */}
-        <div className="text-center mb-6 flex flex-col items-center">
-          <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 p-2 flex items-center justify-center shadow-[0_0_30px_rgba(245,158,11,0.25)] mb-3">
-            <img 
-              src="/bvc-logo.png" 
-              alt="BVCEC Official Logo" 
-              className="w-full h-full object-contain drop-shadow"
-            />
-          </div>
-          <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-amber-400">
-            Internal Operations Portal
+        <div className="relative z-10 flex items-center justify-between">
+          <AtlasLogo size="md" showSub label="NEXTGEN ADMIN" subLabel="Root Operations Console" />
+          <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/40 border border-white/18 backdrop-blur-md text-[11px] font-mono text-[#D4EE37]">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Protected Route
           </span>
-          <h1 className="text-2xl font-bold text-zinc-50 mt-1">BVCEC Administrator Portal</h1>
-          <p className="text-xs text-zinc-400 mt-1">Bonam Venkatachalam Engineering College, Odalarevu</p>
         </div>
 
-        {/* Card */}
-        <div className="bg-zinc-900/80 backdrop-blur-xl border border-zinc-800 p-8 rounded-3xl shadow-2xl relative overflow-hidden">
-          {/* Auth Tab Switcher */}
-          <div className="grid grid-cols-2 gap-2 mb-6 p-1 rounded-xl bg-zinc-950/80 border border-zinc-800">
+        <div className="relative z-10 max-w-xl space-y-4">
+          <div className="inline-flex items-center gap-2.5">
+            <span className="h-[2px] w-7 bg-[#D4EE37] rounded-full" />
+            <span className="text-[11px] font-mono font-semibold uppercase tracking-[0.18em] text-[#D4EE37]">
+              Internal Operations Gateway
+            </span>
+          </div>
+          <h2 className="text-4xl xl:text-[46px] font-bold text-white leading-[1.1] tracking-[-0.025em]">
+            Direct system control for problems, users, and audit logs.
+          </h2>
+          <p className="text-sm text-white/75 leading-relaxed">
+            Bonam Venkatachalam Engineering College, Odalarevu — SuperAdmin Console.
+          </p>
+          <div className="pt-4 border-t border-white/16 flex flex-wrap gap-6 text-[11px] font-mono text-white/70">
+            <span className="flex items-center gap-2"><Server className="w-3.5 h-3.5 text-[#D4EE37]" /> SQLite (dev.db)</span>
+            <span className="flex items-center gap-2"><Terminal className="w-3.5 h-3.5 text-[#22A055]" /> Compiler Telemetry</span>
+          </div>
+        </div>
+      </div>
+
+      {/* RIGHT 5 COLS: Instant Admin Auth Dock */}
+      <div className="lg:col-span-5 relative flex flex-col justify-between min-h-screen bg-[#0B1014] border-l border-white/10">
+        <div className="relative z-10 h-[3px] w-full bg-gradient-to-r from-[#D4EE37] via-[#22A055] to-transparent" />
+
+        <div className="relative z-10 flex items-center justify-between px-6 pt-5">
+          <Link
+            href="/login"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/6 hover:bg-white/12 border border-white/14 text-[11px] font-semibold text-white/75 hover:text-white transition-colors"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+            <span>Back to Portal Login</span>
+          </Link>
+        </div>
+
+        <main className="relative z-10 flex-1 flex flex-col justify-center px-6 sm:px-10 xl:px-14 py-8 max-w-lg w-full mx-auto">
+          <div className="mb-6">
+            <div className="flex items-center gap-2.5 mb-2">
+              <div className="w-9 h-9 rounded-xl bg-[#22A055]/20 border border-[#D4EE37]/30 flex items-center justify-center text-[#D4EE37]">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-[#D4EE37]">
+                Root Authorization
+              </span>
+            </div>
+            <h1 className="text-3xl font-bold text-white tracking-tight">Admin Sign In</h1>
+            <p className="text-xs text-white/60 mt-1.5">
+              Authenticate using credentials or your root master security key.
+            </p>
+          </div>
+
+          {/* Sliding Mode Switcher */}
+          <div className="relative grid grid-cols-2 p-1 rounded-2xl bg-white/[0.06] border border-white/12 mb-6 select-none">
+            <div
+              aria-hidden="true"
+              className="absolute top-1 bottom-1 w-[calc(50%-4px)] rounded-xl bg-gradient-to-r from-[#22A055] to-[#1A8446] transition-transform duration-300 ease-out"
+              style={{ transform: authMode === "credentials" ? "translateX(0)" : "translateX(calc(100% + 4px))" }}
+            />
             <button
               type="button"
               onClick={() => { setAuthMode("credentials"); setError(null); }}
-              className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                authMode === "credentials"
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
+              className={`relative z-10 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${authMode === "credentials" ? "text-white" : "text-white/60 hover:text-white"}`}
             >
               Credentials
             </button>
             <button
               type="button"
               onClick={() => { setAuthMode("masterKey"); setError(null); }}
-              className={`py-2 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                authMode === "masterKey"
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm'
-                  : 'text-zinc-400 hover:text-white'
-              }`}
+              className={`relative z-10 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${authMode === "masterKey" ? "text-white" : "text-white/60 hover:text-white"}`}
             >
               Master Key
             </button>
           </div>
 
           {error && (
-            <div className="mb-5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+            <div className="mb-4 p-3.5 rounded-2xl bg-rose-500/15 border border-rose-400/35 text-rose-100 text-xs flex items-center gap-2.5">
+              <AlertCircle className="w-4 h-4 text-rose-300 shrink-0" />
               <span>{error}</span>
             </div>
           )}
@@ -131,40 +179,40 @@ export default function AdminLoginPage() {
             {authMode === "credentials" ? (
               <>
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5 font-mono">
+                  <label className="block text-[10px] font-mono font-semibold text-white/70 uppercase tracking-[0.14em] mb-1.5">
                     Admin Email
                   </label>
                   <div className="relative">
-                    <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+                    <Mail className="w-4 h-4 text-white/40 absolute left-4 top-3.5 pointer-events-none" />
                     <input
                       type="text"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="admin@nextgenlabs.co"
                       required
-                      className="w-full bg-zinc-950/80 border border-zinc-700/80 text-white rounded-xl py-2.5 pl-10 pr-3 text-xs focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40 transition-all font-mono"
+                      className="atlas-input w-full rounded-2xl py-3 pl-11 pr-4 text-xs font-mono"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5 font-mono">
+                  <label className="block text-[10px] font-mono font-semibold text-white/70 uppercase tracking-[0.14em] mb-1.5">
                     Admin Password
                   </label>
                   <div className="relative">
-                    <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+                    <Lock className="w-4 h-4 text-white/40 absolute left-4 top-3.5 pointer-events-none" />
                     <input
                       type={showPassword ? "text" : "password"}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter admin password"
                       required
-                      className="w-full bg-zinc-950/80 border border-zinc-700/80 text-white rounded-xl py-2.5 pl-10 pr-10 text-xs focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40 transition-all font-mono"
+                      className="atlas-input w-full rounded-2xl py-3 pl-11 pr-11 text-xs font-mono"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300 cursor-pointer"
+                      className="absolute right-3.5 top-3.5 text-white/45 hover:text-white cursor-pointer"
                     >
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -173,33 +221,35 @@ export default function AdminLoginPage() {
               </>
             ) : (
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5 font-mono">
+                <label className="block text-[10px] font-mono font-semibold text-white/70 uppercase tracking-[0.14em] mb-1.5">
                   Master Security Key
                 </label>
                 <div className="relative">
-                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+                  <KeyRound className="w-4 h-4 text-white/40 absolute left-4 top-3.5 pointer-events-none" />
                   <input
                     type="password"
                     value={masterKey}
                     onChange={(e) => setMasterKey(e.target.value)}
-                    placeholder="Enter root master key (e.g. NGL-ROOT-ADMIN-2026)"
+                    placeholder="e.g. NGL-ROOT-ADMIN-2026"
                     required
-                    className="w-full bg-zinc-950/80 border border-zinc-700/80 text-white rounded-xl py-2.5 pl-10 pr-3 text-xs focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400/40 transition-all font-mono"
+                    className="atlas-input w-full rounded-2xl py-3 pl-11 pr-4 text-xs font-mono"
                   />
                 </div>
-                <p className="text-[10px] text-zinc-500 mt-1 font-mono">Default dev master key: <span className="text-amber-400/80">NGL-ROOT-ADMIN-2026</span></p>
+                <p className="text-[10px] text-white/45 mt-1.5 font-mono">
+                  Dev master key: <span className="text-[#D4EE37]">NGL-ROOT-ADMIN-2026</span>
+                </p>
               </div>
             )}
 
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full mt-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-zinc-950 font-bold py-3 px-4 rounded-xl transition-all shadow-[0_0_20px_rgba(245,158,11,0.3)] hover:shadow-[0_0_25px_rgba(245,158,11,0.45)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 text-xs uppercase tracking-wider font-mono"
+              className="atlas-btn-emerald w-full py-3.5 rounded-2xl text-xs font-bold tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-55 mt-1"
             >
               {isLoading ? (
                 <>
-                  <div className="w-4 h-4 border-2 border-zinc-950/40 border-t-zinc-950 rounded-full animate-spin"></div>
-                  <span>Authenticating...</span>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Authorizing...</span>
                 </>
               ) : (
                 <>
@@ -211,12 +261,15 @@ export default function AdminLoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 pt-4 border-t border-zinc-800 text-center">
-            <span className="text-[11px] text-zinc-500 font-mono">
-              Demo Credentials: <span className="text-zinc-300">admin@nextgenlabs.co</span> / <span className="text-zinc-300">admin123</span>
-            </span>
+          <div className="mt-6 pt-5 border-t border-white/10 text-center text-[11px] text-white/50 font-mono">
+            Demo: <span className="text-white/85">admin@nextgenlabs.co</span> / <span className="text-white/85">admin123</span>
           </div>
-        </div>
+        </main>
+
+        <footer className="relative z-10 px-6 pb-5 text-[10px] font-mono text-white/40 flex items-center justify-between">
+          <span>© {new Date().getFullYear()} BVC SYNTAX HUB</span>
+          <span>Root Console</span>
+        </footer>
       </div>
     </div>
   );

@@ -403,7 +403,7 @@ export default function TrainingsPage() {
                                   {isApproved && marks !== null && marks !== undefined ? (
                                     <div>
                                       <span className="text-emerald-400 font-extrabold text-sm block">
-                                        {marks} / 10
+                                        {marks} / {t.maxMarks || 10}
                                       </span>
                                       {rubricInfo && (
                                         <span className="text-[9px] text-zinc-400 block mt-0.5">
@@ -570,13 +570,14 @@ export default function TrainingsPage() {
                       <Award className="w-4 h-4" /> View Certificate
                     </button>
                   ) : training.status === 'in-progress' ? (
-                    <Link
-                      href="/user/courses"
-                      className="flex items-center gap-1.5 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-xs font-semibold transition-all shadow-md shadow-violet-600/30"
+                    <button
+                      type="button"
+                      onClick={() => setActiveVideoModal(training)}
+                      className="flex items-center gap-1.5 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white rounded-xl text-xs font-semibold transition-all shadow-md shadow-violet-600/30 cursor-pointer"
                     >
-                      <span>Continue Curriculum</span>
+                      <span>Continue Training</span>
                       <ChevronRight className="w-3.5 h-3.5" />
-                    </Link>
+                    </button>
                   ) : (
                     <button
                       onClick={() => toggleEnroll(training.id)}

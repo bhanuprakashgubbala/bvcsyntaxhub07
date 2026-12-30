@@ -2,6 +2,7 @@
 
 import Sidebar from "@/components/Sidebar";
 import TopNav from "@/components/TopNav";
+import AtlasBackdrop from "@/components/atlas/AtlasBackdrop";
 import { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
 
@@ -9,25 +10,23 @@ export default function UserLayout({ children }) {
   const router = useRouter();
   const pathname = usePathname();
   const isFullScreen = pathname === '/user/codespace';
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false); // Collapsed / Hidden by default as requested!
+  const isCarouselHome = pathname === '/user';
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
     try {
       const role = (localStorage.getItem('bvcec-user-role') || localStorage.getItem('nextgen-user-role') || '').toUpperCase();
       const id = localStorage.getItem('bvcec-user-id') || localStorage.getItem('nextgen-user-id');
 
-      // Unauthenticated visitor guard: redirect to student login
       if (!id && !role) {
         router.replace('/login?role=student');
         return;
       }
 
-      // Cross-role guard: Faculty redirected to faculty portal
       if (role === 'FACULTY') {
         router.replace('/faculty');
         return;
       }
-      // Cross-role guard: HOD redirected to HOD portal
       if (role === 'HOD') {
         router.replace('/hod');
         return;
@@ -37,15 +36,37 @@ export default function UserLayout({ children }) {
     }
   }, [router]);
 
+  // Keep Sidebar & TopNav mounted in the same tree position across all /user/* routes for instant transitions
+  const backdropImage = pathname?.startsWith('/user/codearena')
+    ? '/showcase/codearena.jpg'
+    : pathname?.startsWith('/user/tasks')
+      ? '/showcase/labs.jpg'
+      : pathname?.startsWith('/user/visualizer')
+        ? '/showcase/visualizer.jpg'
+        : pathname?.startsWith('/user/leaderboard')
+          ? '/showcase/leaderboard.jpg'
+          : pathname?.startsWith('/user/assessments')
+            ? '/showcase/assessments.jpg'
+            : '/showcase/codespace.jpg';
+
   return (
-    <div className="min-h-screen bg-zinc-950 font-sans text-zinc-50 selection:bg-violet-500/30">
-      {/* Collapsible Left Sidebar (Hidden by default, opened via 3-lines button, closed via 3-dots) */}
+    <div className="relative min-h-screen bg-[#0B1014] font-sans text-white">
+      {!isCarouselHome && <AtlasBackdrop image={backdropImage} blur="md" dim={0.72} />}
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
-      
-      {/* Full-width content layout without hardcoded margin */}
-      <div className="flex flex-col min-h-screen w-full">
-        <TopNav onToggleSidebar={() => setIsSidebarOpen(prev => !prev)} isSidebarOpen={isSidebarOpen} />
-        <main className={isFullScreen ? "flex-1 w-full p-0 m-0 max-w-none overflow-hidden" : "flex-1 p-4 md:p-6 w-full max-w-7xl mx-auto"}>
+
+      <div className="relative z-10 flex flex-col min-h-screen w-full">
+        <div className={isCarouselHome ? "absolute top-0 left-0 right-0 z-40" : ""}>
+          <TopNav overlay={isCarouselHome} onToggleSidebar={() => setIsSidebarOpen(prev => !prev)} isSidebarOpen={isSidebarOpen} />
+        </div>
+        <main
+          className={
+            isCarouselHome
+              ? "w-full"
+              : isFullScreen
+                ? "flex-1 w-full p-0 m-0 max-w-none overflow-hidden"
+                : "flex-1 px-4 sm:px-6 py-6 w-full max-w-7xl mx-auto atlas-fade-in"
+          }
+        >
           {children}
         </main>
       </div>

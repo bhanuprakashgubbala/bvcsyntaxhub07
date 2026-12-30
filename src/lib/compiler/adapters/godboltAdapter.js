@@ -20,19 +20,43 @@ const GODBOLT_COMPILERS = {
   rust: 'r1820',
 };
 
+const GODBOLT_USER_ARGS = {
+  c: '-lm',
+  '1001': '-lm',
+  cpp: '-std=c++17',
+  'c++': '-std=c++17',
+  '1004': '-std=c++17',
+};
+
+// Short cooldown after HTTP 429 rate-limit so burst runs fail over immediately to Wandbox
+let godboltCooldownUntil = 0;
+
 export async function executeGodbolt(code, langKey, stdin = '', { timeoutMs = 15000 } = {}) {
-  const compilerId = GODBOLT_COMPILERS[String(langKey).toLowerCase()];
+  const normKey = String(langKey).toLowerCase();
+  const compilerId = GODBOLT_COMPILERS[normKey];
   if (!compilerId) {
     throw new Error(`Godbolt does not support language '${langKey}'.`);
   }
 
+  if (Date.now() < godboltCooldownUntil) {
+    throw new Error('Godbolt temporarily rate-limited (cooling down) — routing to backup node.');
+  }
+
   let processedCode = code;
-  if (langKey === 'java' || langKey === '1003') {
+  if (normKey === 'java' || normKey === '1003') {
     processedCode = normalizeJavaCode(processedCode);
   }
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  const options = {
+    compilerOptions: { executorRequest: true },
+    executeParameters: { args: [], stdin: stdin || '' },
+  };
+  if (GODBOLT_USER_ARGS[normKey]) {
+    options.userArguments = GODBOLT_USER_ARGS[normKey];
+  }
 
   let res;
   try {
@@ -44,10 +68,7 @@ export async function executeGodbolt(code, langKey, stdin = '', { timeoutMs = 15
       },
       body: JSON.stringify({
         source: processedCode,
-        options: {
-          compilerOptions: { executorRequest: true },
-          executeParameters: { args: [], stdin: stdin || '' },
-        },
+        options,
       }),
       signal: controller.signal,
     });
@@ -61,6 +82,10 @@ export async function executeGodbolt(code, langKey, stdin = '', { timeoutMs = 15
     clearTimeout(timeoutId);
   }
 
+  if (res.status === 429) {
+    godboltCooldownUntil = Date.now() + 30000;
+    throw new Error('Godbolt rate-limited (HTTP 429) — routing to backup node.');
+  }
   if (!res.ok) {
     throw new Error(`Godbolt HTTP ${res.status}`);
   }
@@ -88,7 +113,8 @@ export async function executeGodbolt(code, langKey, stdin = '', { timeoutMs = 15
     outputText = `❌ Compilation Error:\n${buildErr || stderr || 'Compilation failed.'}`;
   } else if (!isSuccess) {
     status = 'runtime_error';
-    const runtimeDetails = stderr || buildErr || `Process exited with code ${exitCode}`;
+    const segfaultHint = exitCode === 139 ? 'Segmentation Fault (invalid memory access, e.g. NULL pointer or out-of-bounds array).' : '';
+    const runtimeDetails = stderr || segfaultHint || buildErr || `Process exited with code ${exitCode}`;
     outputText = stdout ? `${stdout}\n❌ Runtime Error:\n${runtimeDetails}` : `❌ Runtime Error:\n${runtimeDetails}`;
   } else if (stderr && !stdout) {
     outputText = stderr;

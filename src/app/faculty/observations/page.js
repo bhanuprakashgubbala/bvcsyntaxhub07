@@ -28,6 +28,69 @@ import {
   Bot
 } from 'lucide-react';
 
+function round2(val) {
+  return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+function getEffectiveRubric(obs, baseRubric) {
+  const baseCategories = Array.isArray(baseRubric?.categories) && baseRubric.categories.length > 0
+    ? baseRubric.categories
+    : [
+        { id: 'cat_logic', key: 'logic', name: 'Algorithm / Logic', maxMarks: 10 },
+        { id: 'cat_execution', key: 'execution', name: 'Program Execution', maxMarks: 10 },
+        { id: 'cat_output', key: 'output', name: 'Output / Accuracy', maxMarks: 10 },
+        { id: 'cat_quality', key: 'quality', name: 'Code Quality', maxMarks: 10 },
+      ];
+  const baseTotal = baseCategories.reduce((sum, c) => sum + (Number(c.maxMarks) || 0), 0) || Number(baseRubric?.totalMarks) || 40;
+  const taskMax = Number(obs?.task?.maxMarks);
+  const maxTotal = Number.isFinite(taskMax) && taskMax > 0 ? taskMax : baseTotal;
+  const scale = baseTotal > 0 ? maxTotal / baseTotal : 1;
+
+  let running = 0;
+  const categories = baseCategories.map((c, idx) => {
+    const isLast = idx === baseCategories.length - 1;
+    const scaledMax = isLast
+      ? Math.max(0, round2(maxTotal - running))
+      : Math.max(0, round2((Number(c.maxMarks) || 0) * scale));
+    running += scaledMax;
+    return { ...c, maxMarks: scaledMax };
+  });
+
+  return { totalMarks: maxTotal, categories };
+}
+
+function distributeTotalAcrossCategories(total, categories) {
+  const maxTotal = categories.reduce((sum, c) => sum + (Number(c.maxMarks) || 0), 0);
+  const clampedTotal = Math.max(0, Math.min(maxTotal, round2(total)));
+  let remaining = clampedTotal;
+  const scores = {};
+
+  categories.forEach((c, idx) => {
+    const isLast = idx === categories.length - 1;
+    const share = isLast
+      ? remaining
+      : maxTotal > 0
+        ? round2((Number(c.maxMarks) / maxTotal) * clampedTotal)
+        : 0;
+    const clampedShare = Math.max(0, Math.min(Number(c.maxMarks) || 0, share));
+    scores[c.id] = clampedShare;
+    remaining = round2(remaining - clampedShare);
+  });
+
+  // Ensure exact match if rounding left any remainder within category room
+  if (Math.abs(remaining) > 0.001) {
+    for (let i = categories.length - 1; i >= 0 && Math.abs(remaining) > 0.001; i--) {
+      const c = categories[i];
+      const current = scores[c.id] || 0;
+      const max = Number(c.maxMarks) || 0;
+      const adjusted = Math.max(0, Math.min(max, round2(current + remaining)));
+      remaining = round2(remaining - (adjusted - current));
+      scores[c.id] = adjusted;
+    }
+  }
+  return scores;
+}
+
 export default function FacultyObservationsPage() {
   const [observations, setObservations] = useState([]);
   const [stats, setStats] = useState({ totalSubmissions: 0, approvedCount: 0, correctionCount: 0, pendingCount: 0 });
@@ -63,11 +126,25 @@ export default function FacultyObservationsPage() {
   const [message, setMessage] = useState(null);
   const [viewCodeSnapshot, setViewCodeSnapshot] = useState(false);
 
+  const effectiveRubric = getEffectiveRubric(activeObs, rubricConfig);
+
   const updateRubricScore = (catId, val) => {
-    const nextScores = { ...rubricScores, [catId]: parseFloat(val) || 0 };
+    const cat = effectiveRubric.categories.find(c => c.id === catId);
+    const maxAllowed = Number(cat?.maxMarks ?? effectiveRubric.totalMarks);
+    const parsed = val === '' ? 0 : parseFloat(val);
+    const safeVal = Number.isFinite(parsed) ? Math.max(0, Math.min(maxAllowed, round2(parsed))) : 0;
+    const nextScores = { ...rubricScores, [catId]: safeVal };
     setRubricScores(nextScores);
-    const sum = Object.values(nextScores).reduce((a, b) => a + b, 0);
-    setEvalMarks(String(Math.round(sum * 10) / 10));
+    const sum = effectiveRubric.categories.reduce((acc, c) => acc + (Number(nextScores[c.id]) || 0), 0);
+    setEvalMarks(String(round2(sum)));
+  };
+
+  const handleTotalMarksChange = (val) => {
+    setEvalMarks(val);
+    const parsed = parseFloat(val);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= effectiveRubric.totalMarks) {
+      setRubricScores(distributeTotalAcrossCategories(parsed, effectiveRubric.categories));
+    }
   };
 
   const loadObservations = async () => {
@@ -104,45 +181,70 @@ export default function FacultyObservationsPage() {
     setActiveObs(obs);
     setActiveTab('document');
     setViewCodeSnapshot(false);
-    
-    // Default marks: faculty final marks if already evaluated, else AI recommended marks if available
-    const initialMarks = obs.facultyFinalMarks !== null && obs.facultyFinalMarks !== undefined
-      ? String(obs.facultyFinalMarks)
-      : (obs.aiRecommendedMarks !== null && obs.aiRecommendedMarks !== undefined
-          ? String(obs.aiRecommendedMarks)
-          : (obs.marksAwarded !== null && obs.marksAwarded !== undefined ? String(obs.marksAwarded) : String(rubricConfig.totalMarks || 40)));
-          
-    setEvalMarks(initialMarks);
+
+    const effRubric = getEffectiveRubric(obs, rubricConfig);
     setEvalFeedback(obs.facultyRemarks || obs.feedback || '');
 
-    // Parse existing rubric marks if available
-    const initialScores = {};
-    rubricConfig.categories.forEach(c => {
-      initialScores[c.id] = c.maxMarks;
-    });
-
+    let savedBreakdown = null;
     try {
-      const rep = obs.aiEvaluationReport ? (typeof obs.aiEvaluationReport === 'string' ? JSON.parse(obs.aiEvaluationReport) : obs.aiEvaluationReport) : null;
-      if (rep?.facultyEvaluation?.marksBreakdown?.categoryScores) {
-        Object.assign(initialScores, rep.facultyEvaluation.marksBreakdown.categoryScores);
-      }
+      const rep = obs.aiEvaluationReport
+        ? (typeof obs.aiEvaluationReport === 'string' ? JSON.parse(obs.aiEvaluationReport) : obs.aiEvaluationReport)
+        : null;
+      savedBreakdown = rep?.facultyEvaluation?.marksBreakdown || null;
     } catch (e) {}
 
-    setRubricScores(initialScores);
+    if (
+      savedBreakdown?.categoryScores &&
+      Number(savedBreakdown.maxTotal) === effRubric.totalMarks
+    ) {
+      const restored = {};
+      let sum = 0;
+      effRubric.categories.forEach(c => {
+        const raw = Number(savedBreakdown.categoryScores[c.id]);
+        const safe = Number.isFinite(raw) ? Math.max(0, Math.min(c.maxMarks, round2(raw))) : c.maxMarks;
+        restored[c.id] = safe;
+        sum += safe;
+      });
+      setRubricScores(restored);
+      setEvalMarks(String(round2(sum)));
+      return;
+    }
+
+    // Default marks scaled accurately to this task's maxMarks so category boxes and total ALWAYS match
+    let initialTotal = effRubric.totalMarks;
+    if (obs.facultyFinalMarks !== null && obs.facultyFinalMarks !== undefined) {
+      initialTotal = Math.max(0, Math.min(effRubric.totalMarks, round2(Number(obs.facultyFinalMarks))));
+    } else if (obs.aiRecommendedMarks !== null && obs.aiRecommendedMarks !== undefined) {
+      initialTotal = round2((Number(obs.aiRecommendedMarks) / 10) * effRubric.totalMarks);
+    } else if (obs.marksAwarded !== null && obs.marksAwarded !== undefined) {
+      initialTotal = Math.max(0, Math.min(effRubric.totalMarks, round2(Number(obs.marksAwarded))));
+    }
+
+    setRubricScores(distributeTotalAcrossCategories(initialTotal, effRubric.categories));
+    setEvalMarks(String(initialTotal));
   };
 
   const handleEvaluate = async (action = 'APPROVED') => {
     if (!activeObs) return;
 
-    if ((action === 'APPROVED' || action === 'MODIFIED') && (evalMarks === '' || isNaN(evalMarks))) {
-      alert('Please enter valid numeric marks between 0 and 10.');
-      return;
+    const maxAllowed = effectiveRubric.totalMarks;
+    const numericMarks = parseFloat(evalMarks);
+
+    if (action === 'APPROVED' || action === 'MODIFIED') {
+      if (evalMarks === '' || !Number.isFinite(numericMarks) || numericMarks < 0 || numericMarks > maxAllowed) {
+        alert(`Please enter valid numeric marks between 0 and ${maxAllowed}.`);
+        return;
+      }
     }
 
     if (action === 'CORRECTION_REQUIRED' && !evalFeedback.trim()) {
       alert('Please provide feedback explaining what corrections are needed from the student.');
       return;
     }
+
+    const finalAwarded = action === 'REJECTED'
+      ? 0
+      : (Number.isFinite(numericMarks) ? Math.max(0, Math.min(maxAllowed, round2(numericMarks))) : 0);
 
     setSubmittingEval(true);
     const facultyId = localStorage.getItem('bvcec-user-id');
@@ -153,21 +255,24 @@ export default function FacultyObservationsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           observationId: activeObs.id,
-          marksAwarded: action === 'REJECTED' ? 0 : parseFloat(evalMarks || 0),
+          marksAwarded: finalAwarded,
           facultyRemarks: evalFeedback,
           action,
           facultyId,
           marksBreakdown: {
-            categoryScores: rubricScores,
-            categories: rubricConfig.categories.map(c => ({
+            categoryScores: effectiveRubric.categories.reduce((acc, c) => {
+              acc[c.id] = action === 'REJECTED' ? 0 : round2(rubricScores[c.id] ?? 0);
+              return acc;
+            }, {}),
+            categories: effectiveRubric.categories.map(c => ({
               id: c.id,
               name: c.name,
-              score: rubricScores[c.id] ?? c.maxMarks,
+              score: action === 'REJECTED' ? 0 : round2(rubricScores[c.id] ?? 0),
               maxMarks: c.maxMarks
             })),
-            total: action === 'REJECTED' ? 0 : parseFloat(evalMarks || 0),
-            maxTotal: rubricConfig.totalMarks || 40,
-            percentage: Math.round(((parseFloat(evalMarks) || 0) / (rubricConfig.totalMarks || 40)) * 100)
+            total: finalAwarded,
+            maxTotal: maxAllowed,
+            percentage: maxAllowed > 0 ? Math.round((finalAwarded / maxAllowed) * 100) : 0
           }
         })
       });
@@ -215,10 +320,21 @@ export default function FacultyObservationsPage() {
 
   const uniqueSections = ['ALL', ...Array.from(new Set(observations.map(o => o.section?.name).filter(Boolean)))];
 
-  // Parse AI evaluation report safely
-  const parsedAiReport = activeObs?.aiEvaluationReport 
-    ? (typeof activeObs.aiEvaluationReport === 'string' ? JSON.parse(activeObs.aiEvaluationReport) : activeObs.aiEvaluationReport)
-    : null;
+  // Parse AI evaluation report safely (ignore reports that only hold timeTracking/aiAssistance metadata)
+  const parsedAiReport = (() => {
+    if (!activeObs?.aiEvaluationReport) return null;
+    try {
+      const parsed = typeof activeObs.aiEvaluationReport === 'string'
+        ? JSON.parse(activeObs.aiEvaluationReport)
+        : activeObs.aiEvaluationReport;
+      if (parsed && (parsed.totalMarks !== undefined && parsed.totalMarks !== null || parsed.criteria)) {
+        return parsed;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  })();
 
   return (
     <div className="space-y-6">
@@ -345,6 +461,7 @@ export default function FacultyObservationsPage() {
                 <th className="py-3 px-4">Roll Number</th>
                 <th className="py-3 px-4">Section</th>
                 <th className="py-3 px-4">Experiment</th>
+                <th className="py-3 px-4">Time Taken</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">AI Score</th>
                 <th className="py-3 px-4">Final Marks</th>
@@ -354,11 +471,11 @@ export default function FacultyObservationsPage() {
             <tbody className="divide-y divide-zinc-800/60">
               {loading ? (
                 <tr>
-                  <td colSpan="8" className="py-8 text-center text-zinc-500">Loading student observations...</td>
+                  <td colSpan="9" className="py-8 text-center text-zinc-500">Loading student observations...</td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="py-8 text-center text-zinc-500">No matching student observations found.</td>
+                  <td colSpan="9" className="py-8 text-center text-zinc-500">No matching student observations found.</td>
                 </tr>
               ) : (
                 filtered.map((obs) => {
@@ -385,6 +502,18 @@ export default function FacultyObservationsPage() {
                       <td className="py-3 px-4">
                         <div className="font-mono font-bold text-zinc-200">Exp {obs.experimentNumber}</div>
                         <div className="text-[11px] text-zinc-400 truncate max-w-[150px]">{obs.experimentName}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        {obs.timeSpentSeconds > 0 ? (
+                          <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-mono font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30 whitespace-nowrap"
+                            title={obs.totalElapsedLabel ? `Active task time: ${obs.timeTakenLabel} • Total elapsed wall time: ${obs.totalElapsedLabel}` : `Active task time: ${obs.timeTakenLabel}`}
+                          >
+                            <Clock className="w-3 h-3 shrink-0" /> {obs.timeTakenLabel}
+                          </span>
+                        ) : (
+                          <span className="text-zinc-500 text-xs italic whitespace-nowrap">Not recorded</span>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         {isApproved && (
@@ -419,9 +548,9 @@ export default function FacultyObservationsPage() {
                       </td>
                       <td className="py-3 px-4 font-mono font-bold">
                         {obs.facultyFinalMarks !== null && obs.facultyFinalMarks !== undefined ? (
-                          <span className="text-emerald-400">{obs.facultyFinalMarks} / 10</span>
+                          <span className="text-emerald-400">{obs.facultyFinalMarks} / {obs.task?.maxMarks || rubricConfig.totalMarks || 40}</span>
                         ) : obs.marksAwarded !== null && obs.marksAwarded !== undefined ? (
-                          <span className="text-emerald-400">{obs.marksAwarded} / 10</span>
+                          <span className="text-emerald-400">{obs.marksAwarded} / {obs.task?.maxMarks || rubricConfig.totalMarks || 40}</span>
                         ) : (
                           <span className="text-zinc-500 text-xs italic">Pending</span>
                         )}
@@ -468,7 +597,7 @@ export default function FacultyObservationsPage() {
             </div>
 
             {/* Student & Experiment Meta Strip */}
-            <div className="bg-[#181824] p-3.5 rounded-xl border border-zinc-700/60 text-xs grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="bg-[#181824] p-3.5 rounded-xl border border-zinc-700/60 text-xs grid grid-cols-2 md:grid-cols-5 gap-3">
               <div>
                 <span className="text-zinc-500 block">Student Name:</span>
                 <span className="font-semibold text-white">{activeObs.student?.fullName}</span>
@@ -492,6 +621,21 @@ export default function FacultyObservationsPage() {
               <div>
                 <span className="text-zinc-500 block">Date of Submission:</span>
                 <span className="font-mono text-zinc-200">{activeObs.date || new Date(activeObs.submittedAt).toLocaleDateString()}</span>
+              </div>
+              <div>
+                <span className="text-zinc-500 block">Started At:</span>
+                <span className="font-mono text-zinc-200">
+                  {activeObs.startedAt ? new Date(activeObs.startedAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'Not recorded'}
+                </span>
+              </div>
+              <div>
+                <span className="text-zinc-500 block">Time Taken:</span>
+                <span className={`font-mono font-bold inline-flex items-center gap-1 ${activeObs.timeSpentSeconds > 0 ? 'text-sky-300' : 'text-zinc-500 italic'}`}>
+                  <Clock className="w-3 h-3" /> {activeObs.timeTakenLabel || 'Not recorded'}
+                </span>
+                {activeObs.totalElapsedLabel && activeObs.totalElapsedSeconds > activeObs.timeSpentSeconds + 5 && (
+                  <span className="block text-[10px] font-mono text-zinc-500">Elapsed: {activeObs.totalElapsedLabel}</span>
+                )}
               </div>
               <div>
                 <span className="text-zinc-500 block">Current Status:</span>
@@ -698,13 +842,16 @@ export default function FacultyObservationsPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          setEvalMarks(String(parsedAiReport.totalMarks || activeObs.aiRecommendedMarks));
+                          const aiRaw = Number(parsedAiReport.totalMarks ?? activeObs.aiRecommendedMarks ?? 0);
+                          const scaledTotal = round2((aiRaw / 10) * effectiveRubric.totalMarks);
+                          setRubricScores(distributeTotalAcrossCategories(scaledTotal, effectiveRubric.categories));
+                          setEvalMarks(String(scaledTotal));
                           setActiveTab('document');
                         }}
-                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold text-xs shadow-md transition-all"
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold text-xs shadow-md transition-all cursor-pointer"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>Apply AI Recommended Marks ({parsedAiReport.totalMarks || activeObs.aiRecommendedMarks}/10)</span>
+                        <span>Apply AI Recommended Marks ({round2((Number(parsedAiReport.totalMarks ?? activeObs.aiRecommendedMarks ?? 0) / 10) * effectiveRubric.totalMarks)}/{effectiveRubric.totalMarks})</span>
                       </button>
                     </div>
                   </div>
@@ -732,7 +879,7 @@ export default function FacultyObservationsPage() {
                       </div>
                       <div className="text-xs text-zinc-400 grid grid-cols-2 gap-2">
                         <div>Status: <span className="text-indigo-400 font-semibold">{h.status}</span></div>
-                        <div>Faculty Marks: <span className="text-emerald-400 font-bold">{h.facultyFinalMarks ?? 'Pending'}/10</span></div>
+                        <div>Faculty Marks: <span className="text-emerald-400 font-bold">{h.facultyFinalMarks ?? 'Pending'}/{effectiveRubric.totalMarks}</span></div>
                       </div>
                       {h.facultyRemarks && (
                         <div className="text-xs p-2 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
@@ -832,32 +979,32 @@ export default function FacultyObservationsPage() {
                     type="button"
                     onClick={() => {
                       const fullScores = {};
-                      rubricConfig.categories.forEach(c => {
+                      effectiveRubric.categories.forEach(c => {
                         fullScores[c.id] = c.maxMarks;
                       });
                       setRubricScores(fullScores);
-                      setEvalMarks(String(rubricConfig.totalMarks || 40));
+                      setEvalMarks(String(effectiveRubric.totalMarks));
                     }}
                     className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-semibold cursor-pointer"
                   >
-                    <span>💯 {rubricConfig.totalMarks || 40}/{rubricConfig.totalMarks || 40} Full Marks</span>
+                    <span>💯 {effectiveRubric.totalMarks}/{effectiveRubric.totalMarks} Full Marks</span>
                   </button>
                 </div>
               </div>
 
-              {/* Rubric Breakdown Grid (Dynamic 4 Categories Configured by HOD) */}
+              {/* Rubric Breakdown Grid (Scaled to Task Max Marks) */}
               <div className="p-3.5 rounded-xl bg-[#10101a] border border-zinc-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-300 block">
                     Institutional 4-Category Rubric Breakdown
                   </span>
                   <span className="text-[11px] font-mono text-zinc-400">
-                    Total Max: {rubricConfig.totalMarks || 40} Marks
+                    Total Max: {effectiveRubric.totalMarks} Marks
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                  {rubricConfig.categories?.map((cat, idx) => (
+                  {effectiveRubric.categories.map((cat, idx) => (
                     <div key={cat.id || idx} className="p-2.5 rounded-lg bg-[#151522] border border-zinc-700/80">
                       <label className="block text-[10px] font-bold text-zinc-300 uppercase mb-1 truncate" title={cat.name}>
                         {idx + 1}. {cat.name}
@@ -867,8 +1014,8 @@ export default function FacultyObservationsPage() {
                           type="number"
                           min="0"
                           max={cat.maxMarks}
-                          step="0.5"
-                          value={rubricScores[cat.id] ?? cat.maxMarks}
+                          step="any"
+                          value={rubricScores[cat.id] ?? 0}
                           onChange={(e) => updateRubricScore(cat.id, e.target.value)}
                           className="w-full bg-[#0c0c14] border border-zinc-700 rounded px-2 py-1 text-sm text-center font-mono font-bold text-white focus:outline-none focus:border-indigo-500"
                         />
@@ -886,14 +1033,14 @@ export default function FacultyObservationsPage() {
                       <input
                         type="number"
                         min="0"
-                        max={rubricConfig.totalMarks || 40}
-                        step="0.5"
-                        placeholder={String(rubricConfig.totalMarks || 40)}
+                        max={effectiveRubric.totalMarks}
+                        step="any"
+                        placeholder={String(effectiveRubric.totalMarks)}
                         value={evalMarks}
-                        onChange={(e) => setEvalMarks(e.target.value)}
+                        onChange={(e) => handleTotalMarksChange(e.target.value)}
                         className="w-full bg-[#0c0c14] border border-indigo-500/60 rounded px-2 py-1 text-sm text-center font-mono font-extrabold text-emerald-400 focus:outline-none focus:border-indigo-400"
                       />
-                      <span className="text-xs text-indigo-300 font-mono font-bold">/{rubricConfig.totalMarks || 40}</span>
+                      <span className="text-xs text-indigo-300 font-mono font-bold">/{effectiveRubric.totalMarks}</span>
                     </div>
                   </div>
                 </div>

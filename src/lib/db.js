@@ -1,38 +1,42 @@
+import path from 'path';
 import { PrismaClient } from '@prisma/client';
 
 /**
- * Resolves the PostgreSQL connection string for Prisma Client runtime.
+ * Resolves the database connection string for Prisma Client runtime.
  *
  * - On Netlify production (NETLIFY=true): strictly requires a valid PostgreSQL
- *   connection string in DATABASE_URL (Supabase Transaction Pooler, port 6543,
- *   with ?pgbouncer=true&sslmode=require). Fails closed if missing or SQLite.
- * - Locally: uses DATABASE_URL (PostgreSQL) from .env.local. Fails clearly if
- *   missing or pointing to a SQLite file URL, since Prisma Client is now
- *   generated for PostgreSQL.
+ *   connection string in DATABASE_URL. Fails closed if missing or SQLite.
+ * - Locally: supports both PostgreSQL URLs and local SQLite `file:` URLs.
  */
 function resolveDatabaseUrl() {
   const url = process.env.DATABASE_URL;
 
   if (!url || !url.trim()) {
     throw new Error(
-      '[DATABASE CONFIGURATION ERROR] DATABASE_URL is missing. ' +
-      'Set DATABASE_URL to your Supabase PostgreSQL Transaction Pooler URI ' +
-      '(port 6543, ?pgbouncer=true&sslmode=require).'
+      '[DATABASE CONFIGURATION ERROR] DATABASE_URL is missing.'
     );
   }
 
   const trimmed = url.trim().replace(/^["']|["']$/g, '');
 
   if (trimmed.startsWith('file:')) {
-    throw new Error(
-      '[DATABASE CONFIGURATION ERROR] SQLite file URL detected in DATABASE_URL, ' +
-      'but this application is configured for PostgreSQL (Supabase).'
-    );
+    if (process.env.NETLIFY === 'true') {
+      throw new Error(
+        '[DATABASE CONFIGURATION ERROR] SQLite file URL detected in DATABASE_URL on Netlify production.'
+      );
+    }
+    const relPath = trimmed.slice('file:'.length);
+    if (relPath.startsWith('./') || relPath.startsWith('.\\') || !path.isAbsolute(relPath)) {
+      const cleanRel = relPath.replace(/^\.[\\/]/, '');
+      const resolved = path.resolve(process.cwd(), 'prisma', cleanRel);
+      return `file:${resolved}`;
+    }
+    return trimmed;
   }
 
   if (!trimmed.startsWith('postgresql://') && !trimmed.startsWith('postgres://')) {
     throw new Error(
-      '[DATABASE CONFIGURATION ERROR] DATABASE_URL must start with postgresql:// or postgres://.'
+      '[DATABASE CONFIGURATION ERROR] DATABASE_URL must start with postgresql://, postgres://, or file:.'
     );
   }
 

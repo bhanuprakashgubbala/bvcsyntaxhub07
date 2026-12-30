@@ -34,9 +34,13 @@ export default function LeaderboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const departments = ["all", ...new Set(leaderboard.map(u => u.branchShort || u.department).filter(Boolean))];
+  const studentLeaderboard = leaderboard.filter(
+    user => !user.role || String(user.role).toUpperCase() === "STUDENT"
+  );
 
-  const filteredLeaderboard = leaderboard.filter(user => {
+  const departments = ["all", ...new Set(studentLeaderboard.map(u => u.branchShort || u.department).filter(Boolean))];
+
+  const filteredLeaderboard = studentLeaderboard.filter(user => {
     const matchesDept = selectedDept === "all" || (user.branchShort === selectedDept || user.department === selectedDept);
     const matchesSearch = (user.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
                           (user.studentId || '').toLowerCase().includes(searchQuery.toLowerCase()) ||

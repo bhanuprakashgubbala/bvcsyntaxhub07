@@ -130,10 +130,10 @@ export const WANDBOX_COMPILERS = {
   ts: "typescript-5.6.2",
   "1009": "typescript-5.6.2",
 
-  go: "go-1.23.1",
-  "1012": "go-1.23.1",
+  go: "go-1.23.12",
+  "1012": "go-1.23.12",
 
-  rust: "rust-1.81.0"
+  rust: "rust-1.97.1"
 };
 
 /**

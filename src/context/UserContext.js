@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { parseRegistrationNumber } from '@/lib/studentParser';
 
 const UserContext = createContext(null);
@@ -8,8 +8,10 @@ const UserContext = createContext(null);
 export function UserProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const lastFetchedRef = useRef({ id: null, at: 0 });
+  const inFlightRef = useRef(false);
 
-  const loadUserFromStorage = useCallback(() => {
+  const loadUserFromStorage = useCallback((force = false) => {
     try {
       if (typeof window === 'undefined') return;
       const storedEmail = localStorage.getItem('bvcec-user-email') || localStorage.getItem('nextgen-user-email') || '';
@@ -51,12 +53,16 @@ export function UserProvider({ children }) {
       setIsLoading(false);
     }
 
-    // Background fresh profile refresh from server
+    // Background fresh profile refresh from server (deduplicated + 60s TTL to avoid request storms)
     try {
       if (typeof window === 'undefined') return;
       const currentId = localStorage.getItem('bvcec-user-id') || localStorage.getItem('nextgen-user-id');
-      if (currentId) {
-        fetch(`/api/user/me?userId=${currentId}`, { cache: 'no-store' })
+      const now = Date.now();
+      const isFresh = lastFetchedRef.current.id === currentId && (now - lastFetchedRef.current.at) < 60000;
+      if (currentId && (force || (!isFresh && !inFlightRef.current))) {
+        inFlightRef.current = true;
+        lastFetchedRef.current = { id: currentId, at: now };
+        fetch(`/api/user/me?userId=${currentId}`)
           .then((res) => (res.ok ? res.json() : null))
           .then((data) => {
             if (data?.success && data.user) {
@@ -74,16 +80,21 @@ export function UserProvider({ children }) {
               }
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => {
+            inFlightRef.current = false;
+          });
       }
-    } catch (e) {}
+    } catch (e) {
+      inFlightRef.current = false;
+    }
   }, []);
 
   useEffect(() => {
-    loadUserFromStorage();
+    loadUserFromStorage(false);
 
     const handleAuthChange = () => {
-      loadUserFromStorage();
+      loadUserFromStorage(true);
     };
 
     window.addEventListener('storage', handleAuthChange);
@@ -100,7 +111,7 @@ export function UserProvider({ children }) {
   }, []);
 
   const refreshUser = useCallback(() => {
-    loadUserFromStorage();
+    loadUserFromStorage(true);
   }, [loadUserFromStorage]);
 
   const logout = useCallback(() => {

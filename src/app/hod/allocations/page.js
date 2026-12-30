@@ -334,7 +334,7 @@ export default function HodAllocationsPage() {
                           <span className="text-[10px] text-zinc-400 font-normal">({sec.semester})</span>
                         </div>
                         <p className="text-[11px] text-zinc-500 font-mono">
-                          {sec._count?.students || 0} students enrolled
+                          {sec.academicYear} • {sec._count?.students || 0} students
                         </p>
                       </div>
                     </div>
@@ -365,17 +365,17 @@ export default function HodAllocationsPage() {
 
       {/* QUICK ALLOCATION MATRIX (1-Click Interactive Checkboxes) */}
       <div className="rounded-xl bg-[#13131c] border border-zinc-800/80 overflow-hidden shadow-lg">
-        <div className="p-5 border-b border-zinc-800 flex items-center justify-between">
+        <div className="p-5 border-b border-zinc-800 flex items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <CheckSquare className="w-4 h-4 text-emerald-400" />
-              Quick-Allocation Checkbox Matrix
+              Assigned Faculty–Subject Section Matrix
             </h3>
             <p className="text-xs text-zinc-400 mt-0.5">
-              Click any checkbox to immediately assign or unassign that faculty member for that specific section.
+              Shows only the subjects actually assigned to each faculty member. Use the form above to add another subject to any faculty.
             </p>
           </div>
-          <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-full shrink-0">
             ● Live 1-Click Toggle Active
           </span>
         </div>
@@ -385,12 +385,17 @@ export default function HodAllocationsPage() {
             <thead className="bg-[#181824] text-zinc-400 font-mono text-[11px] uppercase tracking-wider border-b border-zinc-800">
               <tr>
                 <th className="py-3 px-4">Faculty Member</th>
-                <th className="py-3 px-4">Subject / Lab</th>
+                <th className="py-3 px-4">Assigned Subject / Lab</th>
                 {data.sections.map(s => (
                   <th key={s.id} className="py-3 px-4 text-center">
-                    <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 font-bold border border-zinc-700">
-                      {s.name}
-                    </span>
+                    <div className="inline-flex flex-col items-center gap-0.5">
+                      <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 font-bold border border-zinc-700 whitespace-nowrap">
+                        {s.name}
+                      </span>
+                      <span className="text-[9px] text-zinc-500 font-normal normal-case">
+                        {s.academicYear}
+                      </span>
+                    </div>
                   </th>
                 ))}
               </tr>
@@ -402,59 +407,80 @@ export default function HodAllocationsPage() {
                     Loading allocation matrix...
                   </td>
                 </tr>
-              ) : data.faculties.length === 0 ? (
-                <tr>
-                  <td colSpan={2 + (data.sections?.length || 3)} className="py-8 text-center text-zinc-500">
-                    No faculty found.
-                  </td>
-                </tr>
-              ) : (
-                data.faculties.flatMap((f) => 
-                  data.subjects.map((s) => (
-                    <tr key={`${f.id}-${s.id}`} className="hover:bg-zinc-800/30 transition-colors">
-                      <td className="py-3 px-4">
-                        <div className="font-semibold text-zinc-100">{f.fullName}</div>
-                        <div className="text-[11px] text-zinc-500 font-mono">{f.employeeId || f.email}</div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="font-medium text-violet-300">{s.name}</span>
-                        <span className="text-[10px] text-zinc-500 font-mono block">{s.code}</span>
-                      </td>
+              ) : (() => {
+                // Only display (faculty, subject) pairs that actually have an allocation — never auto-list unassigned subjects
+                const assignedPairs = [];
+                const seenKeys = new Set();
+                for (const alloc of data.allocations) {
+                  if (!alloc.facultyId || !alloc.subjectId) continue;
+                  const pairKey = `${alloc.facultyId}::${alloc.subjectId}`;
+                  if (seenKeys.has(pairKey)) continue;
+                  seenKeys.add(pairKey);
+                  const facultyObj = data.faculties.find(f => f.id === alloc.facultyId) || alloc.faculty;
+                  const subjectObj = data.subjects.find(s => s.id === alloc.subjectId) || alloc.subject;
+                  if (facultyObj && subjectObj) {
+                    assignedPairs.push({ faculty: facultyObj, subject: subjectObj, pairKey });
+                  }
+                }
+                assignedPairs.sort((a, b) =>
+                  (a.faculty.fullName || '').localeCompare(b.faculty.fullName || '') ||
+                  (a.subject.name || '').localeCompare(b.subject.name || '')
+                );
 
-                      {/* Section Checkboxes */}
-                      {data.sections.map((sec) => {
-                        const isAllocated = data.allocations.some(
-                          a => a.facultyId === f.id && a.subjectId === s.id && a.sectionId === sec.id
-                        );
-
-                        return (
-                          <td key={sec.id} className="py-3 px-4 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleMatrixCheckboxToggle(f.id, s.id, sec.id)}
-                              className={`p-2 rounded-xl border transition-all inline-flex items-center gap-1.5 cursor-pointer ${
-                                isAllocated
-                                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                                  : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:border-zinc-700'
-                              }`}
-                              title={isAllocated ? `Allocated to ${sec.name}. Click to remove.` : `Not allocated to ${sec.name}. Click to assign.`}
-                            >
-                              <div className={`w-4 h-4 rounded flex items-center justify-center border transition-all ${
-                                isAllocated ? 'bg-emerald-500 border-emerald-400 text-black' : 'border-zinc-700 bg-zinc-800'
-                              }`}>
-                                {isAllocated && <Check className="w-3 h-3 stroke-[3]" />}
-                              </div>
-                              <span className="text-xs font-mono font-bold">
-                                {sec.name}
-                              </span>
-                            </button>
-                          </td>
-                        );
-                      })}
+                if (assignedPairs.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={2 + (data.sections?.length || 3)} className="py-10 text-center text-zinc-500">
+                        No subjects assigned yet. Select a faculty, subject, and section in the form above to assign.
+                      </td>
                     </tr>
-                  ))
-                )
-              )}
+                  );
+                }
+
+                return assignedPairs.map(({ faculty: f, subject: s, pairKey }) => (
+                  <tr key={pairKey} className="hover:bg-zinc-800/30 transition-colors">
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-zinc-100">{f.fullName}</div>
+                      <div className="text-[11px] text-zinc-500 font-mono">{f.employeeId || f.email}</div>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className="font-medium text-violet-300">{s.name}</span>
+                      <span className="text-[10px] text-zinc-500 font-mono block">{s.code}</span>
+                    </td>
+
+                    {/* Section Checkboxes */}
+                    {data.sections.map((sec) => {
+                      const isAllocated = data.allocations.some(
+                        a => a.facultyId === f.id && a.subjectId === s.id && a.sectionId === sec.id
+                      );
+
+                      return (
+                        <td key={sec.id} className="py-3 px-4 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleMatrixCheckboxToggle(f.id, s.id, sec.id)}
+                            className={`p-2 rounded-xl border transition-all inline-flex items-center gap-1.5 cursor-pointer ${
+                              isAllocated
+                                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                                : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:border-zinc-700'
+                            }`}
+                            title={isAllocated ? `Allocated to ${sec.name} (${sec.academicYear}). Click to remove.` : `Not allocated to ${sec.name} (${sec.academicYear}). Click to assign.`}
+                          >
+                            <div className={`w-4 h-4 rounded flex items-center justify-center border transition-all ${
+                              isAllocated ? 'bg-emerald-500 border-emerald-400 text-black' : 'border-zinc-700 bg-zinc-800'
+                            }`}>
+                              {isAllocated && <Check className="w-3 h-3 stroke-[3]" />}
+                            </div>
+                            <span className="text-xs font-mono font-bold whitespace-nowrap">
+                              {sec.name}
+                            </span>
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ));
+              })()}
             </tbody>
           </table>
         </div>

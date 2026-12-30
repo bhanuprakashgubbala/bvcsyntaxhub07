@@ -580,16 +580,7 @@ export async function POST(req) {
         });
       }
 
-      return NextResponse.json({
-        success: true,
-        message: `Successfully registered ${created.length} new ${type.toLowerCase()} accounts!`,
-        importedCount: created.length,
-        failedCount: failed.length,
-        createdAccounts: created,
-        failedRecords: failed
-      });
-
-      // Record Audit Log for Institutional Tracing
+      // Record Audit Log for Institutional Tracing before returning
       if (created.length > 0) {
         try {
           await db.auditLog.create({
@@ -607,9 +598,10 @@ export async function POST(req) {
 
       return NextResponse.json({
         success: true,
-        message: `Bulk registration completed: ${created.length} ${type.toLowerCase()} accounts registered successfully${failed.length > 0 ? `, ${failed.length} skipped/failed.` : '.'}`,
+        message: `Successfully registered ${created.length} new ${type.toLowerCase()} accounts!`,
         importedCount: created.length,
         failedCount: failed.length,
+        createdAccounts: created,
         created,
         failedRecords: failed
       });
